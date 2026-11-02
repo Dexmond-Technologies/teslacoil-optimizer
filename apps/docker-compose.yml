@@ -21,7 +21,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: tco-tactical-hud
+    container_name: tco-telemetry-hud
     ports:
       - "5173:5173"
     volumes:

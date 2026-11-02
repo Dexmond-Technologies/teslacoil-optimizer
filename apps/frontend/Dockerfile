@@ -1,4 +1,4 @@
-# ⚡ Tesla Coil Optimizer - Tactical HUD Dockerfile
+# ⚡ Tesla Coil Optimizer - Telemetry HUD Dockerfile
 FROM node:20-alpine
 
 WORKDIR /workspace

@@ -185,7 +185,7 @@ function App() {
             <h1 className="font-orbitron text-2xl tracking-widest text-white uppercase shadow-neon-blue">
               Tesla Coil Optimizer <span className="text-neon-blue">// DIRECT LINK</span>
             </h1>
-            <p className="text-xs text-metallic-steel tracking-widest uppercase mt-1">Tactical Resonance Tuning System</p>
+            <p className="text-xs text-metallic-steel tracking-widest uppercase mt-1">Resonance Tuning System</p>
           </div>
         </div>
         <div className="text-right flex items-center gap-4">

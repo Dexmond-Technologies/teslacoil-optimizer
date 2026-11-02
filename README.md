@@ -27,7 +27,7 @@ By leveraging multi-objective genetic algorithms (NSGA-II) and continuous local 
 > [!WARNING]  
 > **OPEN SOURCE VS. PROPRIETARY BOUNDARIES**
 > 
-> Dexmond Technologies is proud to release the **Tactical HUD Frontend**, the **FastAPI REST Service**, and the core **TeslaForge Physics Engine** as open-source software under the MIT License to support the high-voltage engineering community. 
+> Dexmond Technologies is proud to release the **Telemetry HUD Frontend**, the **FastAPI REST Service**, and the core **TeslaForge Physics Engine** as open-source software under the MIT License to support the high-voltage engineering community. 
 > 
 > Please note that the advanced neuroevolution AI gateway (**Krittr**) is a proprietary enterprise module. The open-source TCO operates fully locally via standard global and local mathematical minimizers. To integrate commercial Krittr libraries, refer to the Enterprise Profile guidelines.
 
@@ -39,7 +39,7 @@ TCO uses a decoupled microservice pattern that separates heavy-duty numerical co
 
 ```mermaid
 graph TD
-    UI["Tactical HUD (React SPA)"] -->|Direct REST / WebSockets| PY["Physics Core (FastAPI)"]
+    UI["Telemetry HUD (React SPA)"] -->|Direct REST / WebSockets| PY["Physics Core (FastAPI)"]
     
     subgraph Physics Cluster
         PY --> TF["TeslaForge Package"]

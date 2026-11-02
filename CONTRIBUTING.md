@@ -11,7 +11,7 @@ Before contributing, please read this guide to ensure a smooth, professional, an
 TCO is structured as a clean monorepo:
 
 *   `core/TeslaForge/`: The standalone python physics engine, containing physical closed-form formulas and multi-objective solvers.
-*   `apps/frontend/`: The cyber-industrial tactical telemetry HUD, built in React, Vite, and TypeScript.
+*   `apps/frontend/`: The cyber-industrial telemetry HUD, built in React, Vite, and TypeScript.
 *   `apps/backend-python/`: FastAPI REST service that interfaces with the physics engine.
 *   `apps/integration-java/`: (Optional) The Spring Boot enterprise integration proxy gateway.
 *   `reference_repos/`: A `.gitignore`d directory containing local copies of community reference calculators, interrupters, and MIDI players.
