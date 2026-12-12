@@ -6,11 +6,14 @@ sys.path.append(
     os.path.abspath(os.path.join(os.path.dirname(__file__), "../../../core/TeslaForge"))
 )
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from teslaforge.optimizer.engine import TeslaForgeOptimizer
 
+from app.coil_evolve import evolve_coil
 from app.evaluate import evaluate_coil
+from app.engine_status import krittr_status
 from app.models import EvaluationInput
 
 app = FastAPI(title="Tesla Coil Optimizer")
@@ -34,6 +37,40 @@ def evaluate(data: EvaluationInput):
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+
+class CoilEvolveInput(BaseModel):
+    capacitance_nf: float
+    population: int = 8
+    generations: int = 3
+    genome_bytes: int = 128
+    max_attempts: int = 32
+    run_seed: int = 1
+
+
+@app.get("/api/krittr/status")
+def krittr_engine_status():
+    return krittr_status()
+
+
+@app.post("/api/krittr/evolve")
+def krittr_evolve(body: CoilEvolveInput):
+    try:
+        result = evolve_coil(
+            capacitance_f=body.capacitance_nf * 1e-9,
+            population=body.population,
+            generations=body.generations,
+            genome_bytes=body.genome_bytes,
+            max_attempts=body.max_attempts,
+            run_seed=body.run_seed,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=500, detail=f"coil driver is not built: {exc}") from exc
+    if result.get("return_code") != 0 or not result.get("ok"):
+        raise HTTPException(status_code=422, detail=result)
+    return result
 
 
 @app.websocket("/api/ws/optimize")

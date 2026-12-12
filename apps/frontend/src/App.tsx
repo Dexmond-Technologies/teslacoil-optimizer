@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Zap, AlertTriangle, Crosshair, ChevronRight, RefreshCw, Activity } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import CoilViewer3D from './components/CoilViewer3D';
 import { Chart as ChartJS, CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement, Title, Tooltip, Legend } from 'chart.js';
 import { Line } from 'react-chartjs-2';
@@ -23,6 +23,48 @@ interface EvaluationResult {
   primary_outer_diameter_mm: number;
   estimate_note: string;
   safety_profile: { level: string; warnings: string[] };
+}
+
+interface KrittrStatus {
+  integration: string;
+  coil_neuroevolution: boolean;
+  java_used: boolean;
+  plant: string;
+  score_rule: string;
+  caller_supplied_fitness: boolean;
+  host: string;
+  compiler: string;
+  pinned_compiler: string;
+  pinned_compiler_installed: boolean;
+  evo_run: { built: boolean; error: string | null; note?: string; sha256?: string | null };
+  flight_library: { built: boolean; sha256: string; note: string };
+  coil_driver?: {
+    built: boolean;
+    phenotype: string;
+    through_basic_evo_run: boolean;
+    selection_fitness: string;
+    sha256?: string | null;
+  };
+  reason: string;
+}
+
+interface EvolveRow {
+  generation: number;
+  index: number;
+  fitness: number;
+  tuning_hz: number;
+  wire_m: number;
+  params: number[];
+}
+
+interface EvolveResult {
+  best: EvolveRow;
+  by_generation: EvolveRow[];
+  evaluations: number;
+  local_tune_primary_turns: number;
+  local_tune_note: string;
+  phenotype: string;
+  selection_fitness: string;
 }
 
 interface CoilDesign {
@@ -87,6 +129,11 @@ function App() {
   const [telemetry, setTelemetry] = useState<{ trial: number; tuning_error_khz: number }[]>([]);
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [design, setDesign] = useState<CoilDesign | null>(null);
+  const [krittr, setKrittr] = useState<KrittrStatus | null>(null);
+  const [krittrNote, setKrittrNote] = useState<string | null>(null);
+  const [evolving, setEvolving] = useState(false);
+  const [evolveError, setEvolveError] = useState<string | null>(null);
+  const [evolveResult, setEvolveResult] = useState<EvolveResult | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
   const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -153,9 +200,81 @@ function App() {
     };
   };
 
+  const runKrittrEvolution = async () => {
+    if (evolving) return;
+    setEvolving(true);
+    setEvolveError(null);
+    try {
+      const response = await fetch(`${API_BASE}/api/krittr/evolve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          capacitance_nf: params.capacitanceNf,
+          population: 8,
+          generations: 3,
+          genome_bytes: 128,
+          max_attempts: 32,
+          run_seed: 1,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const detail = data?.detail;
+        const message =
+          typeof detail === 'string'
+            ? detail
+            : detail?.detail || 'Krittr coil evolution failed.';
+        setEvolveError(typeof message === 'string' ? message : JSON.stringify(message));
+        setEvolving(false);
+        return;
+      }
+      const next = data as EvolveResult;
+      setEvolveResult(next);
+      const coil = next.best.params;
+      const tuned = next.local_tune_primary_turns;
+      if (Number.isFinite(tuned)) {
+        setParams((prev) => ({
+          ...prev,
+          secDiameterMm: coil[0] * 2,
+          secTurns: Math.round(coil[1]),
+          secWireDiameterMm: coil[2],
+          secInsulationMm: 0.02,
+          secSpacingMm: 0,
+          priInnerDiameterMm: (coil[0] + coil[3]) * 2,
+          priTurns: tuned,
+          priSpacingMm: coil[5],
+          priWireDiameterMm: 6,
+          topMinorMm: coil[6],
+          topMajorMm: coil[7],
+        }));
+      }
+    } catch {
+      setEvolveError('Krittr coil evolution did not return a result.');
+    }
+    setEvolving(false);
+  };
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`${API_BASE}/api/krittr/status`)
+      .then((response) => {
+        if (!response.ok) throw new Error(String(response.status));
+        return response.json();
+      })
+      .then((data: KrittrStatus) => {
+        if (!cancelled) setKrittr(data);
+      })
+      .catch(() => {
+        if (!cancelled) setKrittrNote('Krittr status was not loaded from the API.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [API_BASE]);
 
   useEffect(() => {
     const fetchEvaluation = async () => {
@@ -210,18 +329,16 @@ function App() {
   };
 
   const getReadoutClass = (key: string) =>
-    `font-tech text-right transition-colors duration-150 ${activeParam === key ? 'text-neon-cyan shadow-neon-blue drop-shadow-md' : 'text-metallic-silver'}`;
+    `font-tech text-right ${activeParam === key ? 'text-white' : 'text-[#A0A0A0]'}`;
 
   const getSafetyLevelColor = (level?: string) => {
     switch (level?.toLowerCase()) {
       case 'green':
-        return 'text-emerald-400 drop-shadow-[0_0_5px_#10b981]';
       case 'yellow':
-        return 'text-neon-amber drop-shadow-[0_0_5px_#FF8C00]';
       case 'red':
-        return 'text-neon-red drop-shadow-[0_0_5px_#FF003C]';
+        return 'text-white';
       default:
-        return 'text-metallic-silver';
+        return 'text-[#A0A0A0]';
     }
   };
 
@@ -250,30 +367,27 @@ function App() {
   );
 
   return (
-    <div className="min-h-screen scanlines relative p-6 flex flex-col items-center">
-      <div className="scanline-anim"></div>
-      <header className={`w-full max-w-[1400px] mb-4 flex justify-between items-center opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-        <div className="flex items-center gap-4">
-          <Crosshair className="text-neon-blue w-8 h-8 animate-spin-slow" />
-          <div>
-            <h1 className="font-orbitron text-2xl tracking-widest text-white uppercase shadow-neon-blue">
-              Tesla Coil Optimizer <span className="text-neon-blue">// PROTOTYPE</span>
-            </h1>
-            <p className="text-xs text-metallic-steel tracking-widest uppercase mt-1">Closed-form estimate. Not a measured coil.</p>
-          </div>
+    <div className="min-h-screen bg-black relative p-6 flex flex-col items-center">
+      <header className={`w-full max-w-[1400px] mb-4 flex justify-between items-end border-b border-[#333333] pb-4 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
+        <div>
+          <p className="text-[10px] tracking-[0.2em] text-[#777777] uppercase">Dexmond Technologies</p>
+          <h1 className="font-tech text-xl tracking-wide text-white uppercase mt-1">
+            Tesla Coil Optimizer <span className="text-[#777777]">/ Prototype</span>
+          </h1>
+          <p className="text-xs text-[#A0A0A0] mt-1">Closed-form estimate. Not a measured coil.</p>
         </div>
         <div className="text-right flex items-center gap-4">
-          {loading && <RefreshCw className="text-neon-cyan w-4 h-4 animate-spin" />}
-          <p className="text-xs text-metallic-silver">
-            SYS.STATE: <span className={error ? 'text-neon-red' : 'text-neon-cyan'}>{error ? 'OFFLINE' : 'ONLINE'}</span>
+          {loading && <RefreshCw className="text-white w-4 h-4 animate-spin" />}
+          <p className="text-xs text-[#A0A0A0]">
+            API: <span className="text-white">{error ? 'OFFLINE' : 'ONLINE'}</span>
           </p>
         </div>
       </header>
 
       <main className="w-full max-w-[1400px] grid grid-cols-1 lg:grid-cols-12 gap-6">
         <section className={`lg:col-span-3 glass-panel p-6 flex flex-col max-h-[85vh] overflow-y-auto opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-          <h2 className="text-neon-blue font-orbitron tracking-widest text-sm mb-6 border-b border-[rgba(0,191,255,0.3)] pb-2 flex items-center gap-2">
-            <ChevronRight className="w-4 h-4" /> [ COIL GEOMETRY ]
+          <h2 className="text-white font-tech tracking-widest text-sm mb-6 border-b border-[#333333] pb-2">
+            Coil geometry
           </h2>
           <div className="flex flex-col gap-6">
             {sliders.map((slider) => (
@@ -302,23 +416,11 @@ function App() {
         </section>
 
         <section className={`lg:col-span-6 flex flex-col gap-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-          <div className="glass-panel h-64 flex flex-col items-center justify-center relative p-4">
-            <h3 className="absolute top-4 left-4 text-xs font-orbitron text-metallic-steel tracking-widest">SECONDARY RESONANCE</h3>
-            <div className="relative w-64 h-32 overflow-hidden mt-8">
-              <div className="w-64 h-64 border-b-0 border-4 border-dashed border-metallic-steel rounded-full relative flex items-center justify-center">
-                <div className="absolute top-0 left-0 w-full h-full border-4 border-neon-blue rounded-full border-b-transparent border-l-transparent transform rotate-45 opacity-50 shadow-neon-blue mix-blend-screen"></div>
-                <div
-                  className="absolute w-1 h-32 bg-neon-cyan shadow-neon-blue origin-bottom transition-transform duration-500 ease-out"
-                  style={{
-                    transform: `rotate(${results ? (results.secondary_resonant_frequency_khz - 250) * 0.3 : 0}deg)`,
-                    bottom: '50%',
-                  }}
-                ></div>
-              </div>
-            </div>
-            <div className="mt-4 text-3xl font-tech text-white drop-shadow-[0_0_8px_#00BFFF]">
-              {results ? results.secondary_resonant_frequency_khz.toFixed(2) : '0.00'} <span className="text-sm text-neon-blue">kHz estimate</span>
-            </div>
+          <div className="glass-panel p-6">
+            <h3 className="text-xs text-[#777777] tracking-widest uppercase">Secondary resonance</h3>
+            <p className="mt-3 text-3xl font-tech text-white">
+              {results ? results.secondary_resonant_frequency_khz.toFixed(2) : '—'} <span className="text-sm text-[#A0A0A0]">kHz estimate</span>
+            </p>
           </div>
 
           <div className="glass-panel h-80 p-0 relative overflow-hidden">
@@ -337,7 +439,7 @@ function App() {
           <div className="grid grid-cols-3 gap-4">
             <div className="glass-panel p-3 text-center">
               <p className="text-[10px] text-metallic-steel mb-1">TUNING DELTA</p>
-              <p className="text-sm text-neon-cyan">{results ? `${results.tuning_delta_khz.toFixed(2)} kHz` : '—'}</p>
+              <p className="text-sm text-white">{results ? `${results.tuning_delta_khz.toFixed(2)} kHz` : '—'}</p>
             </div>
             <div className="glass-panel p-3 text-center">
               <p className="text-[10px] text-metallic-steel mb-1">COUPLING k</p>
@@ -354,8 +456,8 @@ function App() {
 
         <section className={`lg:col-span-3 flex flex-col gap-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
           <div className="glass-panel p-6 max-h-[55vh] overflow-y-auto">
-            <h2 className="text-neon-blue font-orbitron tracking-widest text-sm mb-6 border-b border-[rgba(0,191,255,0.3)] pb-2 flex items-center gap-2">
-              <ChevronRight className="w-4 h-4" /> [ ESTIMATES ]
+            <h2 className="text-white font-tech tracking-widest text-sm mb-6 border-b border-[#333333] pb-2">
+              Estimates
             </h2>
             <div className="space-y-3">
               {figure('Primary inductance', results ? `${results.primary_inductance_uh.toFixed(2)} µH` : '—')}
@@ -370,14 +472,14 @@ function App() {
             <p className="text-[10px] text-metallic-steel mt-4 leading-relaxed">{results?.estimate_note}</p>
           </div>
 
-          <div className="glass-panel p-6 border-neon-red/30 shadow-[inset_0_0_10px_rgba(255,0,60,0.1)] overflow-y-auto max-h-[220px]">
-            <h2 className="text-neon-red font-orbitron tracking-widest text-sm mb-4 pb-2 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4" /> [ CHECKS ]
+          <div className="glass-panel p-6 overflow-y-auto max-h-[220px]">
+            <h2 className="text-white font-tech tracking-widest text-sm mb-4 border-b border-[#333333] pb-2">
+              Checks
             </h2>
             <ul className="space-y-3">
               {results && results.safety_profile.warnings.length > 0 ? (
                 results.safety_profile.warnings.map((warning) => (
-                  <li key={warning} className="flex items-start gap-2 text-xs text-neon-amber">
+                  <li key={warning} className="flex items-start gap-2 text-xs text-[#A0A0A0]">
                     <span className="mt-0.5">■</span>
                     <span>{warning}</span>
                   </li>
@@ -389,7 +491,7 @@ function App() {
                 </li>
               )}
               {error && (
-                <li className="flex items-start gap-2 text-xs text-neon-red">
+                <li className="flex items-start gap-2 text-xs text-white">
                   <span className="mt-0.5">■</span>
                   <span>{error}. Start the Python API on port 8000.</span>
                 </li>
@@ -400,9 +502,8 @@ function App() {
           <button
             onClick={runLiveOptimization}
             disabled={isOptimizing}
-            className={`w-full border-2 font-orbitron tracking-[0.2em] py-4 rounded-sm transition-all duration-300 uppercase flex justify-center items-center gap-2 ${isOptimizing ? 'bg-neon-blue text-black shadow-neon-blue border-neon-blue' : 'bg-black border-neon-blue text-neon-blue hover:bg-neon-blue hover:text-black hover:shadow-neon-blue'}`}
+            className={`w-full border font-tech tracking-[0.14em] py-3 uppercase ${isOptimizing ? 'bg-white text-black border-white' : 'bg-black border-[#333333] text-white hover:border-white'}`}
           >
-            {isOptimizing ? <RefreshCw className="w-5 h-5 animate-spin" /> : <Zap className="w-5 h-5" />}
             {isOptimizing ? 'Searching...' : 'Search for a coil'}
           </button>
           {design && (
@@ -415,10 +516,11 @@ function App() {
       </main>
 
       <section className={`w-full max-w-[1400px] mt-6 glass-panel p-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-        <h2 className="text-neon-cyan font-orbitron tracking-widest text-sm mb-4 border-b border-[rgba(0,255,255,0.3)] pb-2 flex items-center gap-2">
-          <Activity className="w-4 h-4" /> [ SEARCH: FREQUENCY MISMATCH ]
+        <h2 className="text-white font-tech tracking-widest text-sm mb-4 border-b border-[#333333] pb-2">
+          Optuna search: frequency mismatch
         </h2>
-        <div className="w-full h-64 bg-[rgba(0,0,0,0.5)] rounded-sm border border-[rgba(0,191,255,0.1)] p-2">
+        <p className="text-[10px] text-[#777777] mb-3 uppercase tracking-wider">Coil-dimension search. Not Krittr. Not a neuroevolution record.</p>
+        <div className="w-full h-64 bg-black border border-[#333333] p-2">
           {telemetry.length > 0 ? (
             <Line
               data={{
@@ -427,8 +529,8 @@ function App() {
                   {
                     label: 'Tuning mismatch (kHz)',
                     data: telemetry.map((point) => Math.max(1e-6, point.tuning_error_khz)),
-                    borderColor: '#0ff',
-                    backgroundColor: 'rgba(0, 255, 255, 0.2)',
+                    borderColor: '#ffffff',
+                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
                     borderWidth: 2,
                     pointRadius: 1,
                     tension: 0.1,
@@ -442,16 +544,115 @@ function App() {
                 plugins: { legend: { display: false } },
                 scales: {
                   x: { display: false },
-                  y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#A8B2C0' }, type: 'logarithmic' },
+                  y: { grid: { color: '#222222' }, ticks: { color: '#A0A0A0' }, type: 'logarithmic' },
                 },
               }}
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-metallic-steel text-xs uppercase tracking-widest">
+            <div className="w-full h-full flex items-center justify-center text-[#777777] text-xs uppercase tracking-widest">
               The search has not been run. The figures above are the coil in the sliders.
             </div>
           )}
         </div>
+      </section>
+
+      <section className={`w-full max-w-[1400px] mt-6 glass-panel p-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
+        <h2 className="text-white font-tech tracking-widest text-sm mb-4 border-b border-[#333333] pb-2">
+          Krittr C++
+        </h2>
+        {krittr ? (
+          <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-xs">
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Integration</dt>
+              <dd className="text-white mt-1">{krittr.integration}</dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Coil neuroevolution</dt>
+              <dd className="text-white mt-1">{krittr.coil_neuroevolution ? 'driver, not evo_run' : 'not supported'}</dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Plant</dt>
+              <dd className="text-white mt-1">{krittr.plant}</dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Score rule</dt>
+              <dd className="text-white mt-1">{krittr.score_rule}</dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Caller-supplied fitness</dt>
+              <dd className="text-white mt-1">{krittr.caller_supplied_fitness ? 'yes' : 'no'}</dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Java used</dt>
+              <dd className="text-white mt-1">{krittr.java_used ? 'yes' : 'no'}</dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">evo_run</dt>
+              <dd className="text-white mt-1">{krittr.evo_run.built ? 'built' : 'not built'}</dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Coil driver</dt>
+              <dd className="text-white mt-1">
+                {krittr.coil_driver?.built ? `built, ${krittr.coil_driver.phenotype}` : 'not built'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[#777777] uppercase tracking-wider">Flight library</dt>
+              <dd className="text-white mt-1 break-all">{krittr.flight_library.built ? krittr.flight_library.sha256 : 'not built'}</dd>
+            </div>
+            <div className="md:col-span-2">
+              <dt className="text-[#777777] uppercase tracking-wider">Compiler on {krittr.host}</dt>
+              <dd className="text-white mt-1">{krittr.compiler}. Pinned compiler {krittr.pinned_compiler} is {krittr.pinned_compiler_installed ? 'installed' : 'not installed'}.</dd>
+            </div>
+            {krittr.evo_run.error ? (
+              <div className="md:col-span-2">
+                <dt className="text-[#777777] uppercase tracking-wider">Compile error</dt>
+                <dd className="text-[#A0A0A0] mt-1">{krittr.evo_run.error}</dd>
+              </div>
+            ) : null}
+            {krittr.evo_run.note ? (
+              <div className="md:col-span-2">
+                <dt className="text-[#777777] uppercase tracking-wider">evo_run note</dt>
+                <dd className="text-[#A0A0A0] mt-1">{krittr.evo_run.note}</dd>
+              </div>
+            ) : null}
+            <div className="md:col-span-2">
+              <dt className="text-[#777777] uppercase tracking-wider">Boundary</dt>
+              <dd className="text-[#A0A0A0] mt-1">{krittr.reason}</dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="text-xs text-[#A0A0A0]">{krittrNote ?? 'Loading Krittr status.'}</p>
+        )}
+        <p className="text-xs text-[#A0A0A0] mt-4">
+          Krittr seed, crossover, and mutation. Fitness is TeslaForge tuning error and secondary wire length.
+          This is not the pointmass plant. evo_run itself remains pointmass-v1 / goto-v1 and this button does not call BasicEvoRun.
+          Coupling shown after the run is the calculator value. Evolutionary fitness does not include it.
+        </p>
+        <button
+          onClick={runKrittrEvolution}
+          disabled={evolving}
+          className={`mt-3 w-full border font-tech tracking-[0.14em] py-3 uppercase ${evolving ? 'bg-white text-black border-white' : 'bg-black border-[#333333] text-white hover:border-white'}`}
+        >
+          {evolving ? 'Running Krittr coil evolution...' : 'Run Krittr coil evolution'}
+        </button>
+        {evolveError ? <p className="text-xs text-[#A0A0A0] mt-3">{evolveError}</p> : null}
+        {evolveResult ? (
+          <div className="mt-4 text-xs text-[#A0A0A0]">
+            <p>
+              {evolveResult.evaluations} evaluations. Best fitness {evolveResult.best.fitness.toFixed(3)}. Tuning{' '}
+              {evolveResult.best.tuning_hz.toFixed(1)} Hz. Wire {evolveResult.best.wire_m.toFixed(1)} m.
+              Primary turns after local tune {evolveResult.local_tune_primary_turns.toFixed(3)}. {evolveResult.local_tune_note}
+            </p>
+            <ul className="mt-2 space-y-1">
+              {evolveResult.by_generation.map((row) => (
+                <li key={row.generation}>
+                  Generation {row.generation}, index {row.index}, fitness {row.fitness.toFixed(3)}, tuning {row.tuning_hz.toFixed(1)} Hz, wire {row.wire_m.toFixed(1)} m.
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </section>
     </div>
   );

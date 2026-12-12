@@ -17,3 +17,4 @@ ask_grok.py
 *.log
 dist/
 .tmp/
+native/build/

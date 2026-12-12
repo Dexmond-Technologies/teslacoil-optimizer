@@ -57,15 +57,15 @@ const CoilModel = ({
     <group position={[0, -secHeight / 2, 0]}>
       <mesh ref={secondaryRef} position={[0, secHeight / 2, 0]}>
         <cylinderGeometry args={[secRadius, secRadius, secHeight, 32, 40]} />
-        <meshBasicMaterial color="#00BFFF" wireframe transparent opacity={0.4} />
+        <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.45} />
       </mesh>
       <mesh ref={primaryRef} position={[0, 0.02, 0]}>
         <tubeGeometry args={[primarySpiral, 120, 0.03, 8, false]} />
-        <meshBasicMaterial color="#FF8C00" wireframe />
+        <meshBasicMaterial color="#a0a0a0" wireframe />
       </mesh>
       <mesh position={[0, secHeight + tubeRadius, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[ringRadius, tubeRadius, 16, 48]} />
-        <meshStandardMaterial color="#E2E8F0" metalness={0.9} roughness={0.1} transparent opacity={0.8} />
+        <meshStandardMaterial color="#777777" metalness={0.4} roughness={0.6} transparent opacity={0.85} />
       </mesh>
     </group>
   );
@@ -73,28 +73,27 @@ const CoilModel = ({
 
 export default function CoilViewer3D(props: CoilViewer3DProps) {
   return (
-    <div className="w-full h-full relative border border-[rgba(0,191,255,0.2)] rounded-sm overflow-hidden bg-[#020204]">
+    <div className="w-full h-full relative border border-[#333333] overflow-hidden bg-black">
       <Canvas camera={{ position: [4, 3, 4], fov: 50 }}>
-        <color attach="background" args={['#020204']} />
-        <ambientLight intensity={0.5} />
-        <pointLight position={[10, 10, 10]} intensity={1.5} color="#00BFFF" />
-        <pointLight position={[-10, -10, -10]} intensity={0.8} color="#FF003C" />
+        <color attach="background" args={['#000000']} />
+        <ambientLight intensity={0.7} />
+        <pointLight position={[10, 10, 10]} intensity={0.6} color="#ffffff" />
         <CoilModel {...props} />
         <OrbitControls enablePan={true} enableZoom={true} />
-        <gridHelper args={[10, 20, '#00BFFF', '#020204']} position={[0, -0.01, 0]} />
+        <gridHelper args={[10, 20, '#333333', '#101010']} position={[0, -0.01, 0]} />
       </Canvas>
       <div className="absolute top-0 left-0 w-full p-2 flex justify-between pointer-events-none z-10">
-        <h3 className="text-[10px] font-orbitron text-metallic-steel tracking-widest bg-black/70 px-2 py-1 border border-neon-cyan/30 rounded">
+        <h3 className="text-[10px] font-tech text-[#A0A0A0] tracking-widest bg-black px-2 py-1 border border-[#333333]">
           SCHEMATIC VIEW
         </h3>
         <div className="flex gap-2">
-          <span className="text-[10px] text-neon-cyan bg-black/70 px-2 py-1 border border-neon-cyan/30 rounded">PRI: {props.priTurns.toFixed(1)}T</span>
-          <span className="text-[10px] text-neon-blue bg-black/70 px-2 py-1 border border-neon-cyan/30 rounded">SEC: {Math.round(props.secTurns)}T</span>
+          <span className="text-[10px] text-white bg-black px-2 py-1 border border-[#333333]">PRI: {props.priTurns.toFixed(1)}T</span>
+          <span className="text-[10px] text-white bg-black px-2 py-1 border border-[#333333]">SEC: {Math.round(props.secTurns)}T</span>
         </div>
       </div>
       <div className="absolute bottom-2 right-2 pointer-events-none z-10">
-        <p className="text-[9px] text-metallic-silver uppercase tracking-widest bg-black/50 px-2 py-1 rounded">
-          [ DRAG ROTATE // SCROLL ZOOM ]
+        <p className="text-[9px] text-[#A0A0A0] uppercase tracking-widest bg-black px-2 py-1">
+          Drag to rotate. Scroll to zoom.
         </p>
       </div>
     </div>

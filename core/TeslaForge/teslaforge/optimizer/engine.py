@@ -60,35 +60,23 @@ class TeslaForgeOptimizer:
 
         return pri_r, pri_z, sec_r, sec_z
 
-    def objective(self, trial: Trial):
+    def score_candidate(
+        self,
+        sec_radius_mm: float,
+        sec_turns: int,
+        sec_wire_dia: float,
+        pri_clearance_mm: float,
+        pri_turns: float,
+        pri_spacing_mm: float,
+        top_minor_mm: float,
+        top_major_mm: float,
+    ):
         """
-        The evaluation function for Optuna global optimization.
-        Objectives:
-        1. Minimize frequency mismatch between primary and secondary.
-        2. Minimize secondary wire length (lowering cost and ESR).
+        Frequency mismatch in hertz, then secondary wire length in metres.
+        The same quantities the Optuna search minimizes.
         """
-
-        # Sample Secondary coil bounds
-        sec_radius_mm = trial.suggest_float("sec_radius_mm", 50.0, 200.0)
-        sec_turns = trial.suggest_int("sec_turns", 800, 2500)
-        sec_wire_dia = trial.suggest_categorical(
-            "sec_wire_dia", [0.2, 0.3, 0.4, 0.5]
-        )  # mm
-
-        # Sample Primary coil bounds (flat spiral)
-        pri_clearance_mm = trial.suggest_float("pri_clearance_mm", 20.0, 100.0)
         pri_inner_radius_mm = sec_radius_mm + pri_clearance_mm
-        pri_turns = trial.suggest_float("pri_turns", 3.0, 15.0)
-        pri_spacing_mm = trial.suggest_float("pri_spacing_mm", 2.0, 10.0)
-        pri_wire_dia = 6.0  # 6mm tubing
-
-        # Sample Topload bounds
-        top_minor_mm = trial.suggest_float("top_minor_mm", 50.0, 150.0)
-        top_major_mm = trial.suggest_float(
-            "top_major_mm", top_minor_mm * 2 + 50.0, 1000.0
-        )
-
-        # Build models
+        pri_wire_dia = 6.0
         sec_wire = Wire(diameter_mm=sec_wire_dia, insulation_thickness_mm=0.02)
         secondary = SecondaryCoil(
             radius_mm=sec_radius_mm, turns=sec_turns, wire=sec_wire, turn_spacing_mm=0.0
@@ -142,6 +130,26 @@ class TeslaForgeOptimizer:
         objective_2 = wire_length
 
         return objective_1, objective_2
+
+    def objective(self, trial: Trial):
+        sec_radius_mm = trial.suggest_float("sec_radius_mm", 50.0, 200.0)
+        sec_turns = trial.suggest_int("sec_turns", 800, 2500)
+        sec_wire_dia = trial.suggest_categorical("sec_wire_dia", [0.2, 0.3, 0.4, 0.5])
+        pri_clearance_mm = trial.suggest_float("pri_clearance_mm", 20.0, 100.0)
+        pri_turns = trial.suggest_float("pri_turns", 3.0, 15.0)
+        pri_spacing_mm = trial.suggest_float("pri_spacing_mm", 2.0, 10.0)
+        top_minor_mm = trial.suggest_float("top_minor_mm", 50.0, 150.0)
+        top_major_mm = trial.suggest_float("top_major_mm", top_minor_mm * 2 + 50.0, 1000.0)
+        return self.score_candidate(
+            sec_radius_mm,
+            sec_turns,
+            sec_wire_dia,
+            pri_clearance_mm,
+            pri_turns,
+            pri_spacing_mm,
+            top_minor_mm,
+            top_major_mm,
+        )
 
     def local_tune_primary_turns(self, best_params: dict) -> float:
         """

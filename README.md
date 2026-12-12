@@ -30,7 +30,13 @@ If coupling cannot be computed, the API returns null. It does not substitute a n
 
 ## Krittr
 
-Krittr is not part of this tool. The optimizer does not call it. A directory named `Krittr/` on a development machine is a separate git checkout. It is gitignored here and was left on disk because that checkout has its own history.
+`evo_run` still scores genomes on `pointmass-v1` with `goto-v1`. It has no caller-supplied coil fitness. `GET /api/krittr/status` returns that boundary and no fitness number.
+
+`POST /api/krittr/evolve` runs a separate C++ driver. That driver calls Krittr's seed, rank, elite copy, parent selection, crossover, mutation, and attempt check. TeslaCoil decodes each genome into coil dimensions (`dna-fold-v1`) and scores them with TeslaForge: minus the sum of tuning error in hertz and secondary wire length in metres. A SciPy adjustment of primary turns is reported afterwards and is not a Krittr mutation. The screen button is "Run Krittr coil evolution". It does not run on page load. Optuna remains the coil-dimension search and is not neuroevolution.
+
+On 2026-12-12, GCC 13.3.0 on `r-Latitude-5310` built `evo_run` after a string fix on the champion-save error path. That binary is not the Debian GCC 14.2.0 gate. Java was not used. The record is `docs/KRITTR_CPP_BOUNDARY.md`.
+
+A directory named `Krittr/` on a development machine is a separate git checkout. It is gitignored here and was left on disk because that checkout has its own history.
 
 ## Run locally
 
