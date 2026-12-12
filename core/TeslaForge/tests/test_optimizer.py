@@ -83,3 +83,9 @@ def test_optimizer_workflow():
 
     # The SLSQP tuned turns should achieve perfect alignment (mismatch < 1 Hz)
     assert abs(F_pri - F_sec) < 1.0
+
+    design = opt.design_from_study(study)
+    assert design["pri_wire_diameter_mm"] == 6.0
+    assert 800 <= design["sec_turns"] <= 2500
+    assert design["tuning_error_hz"] < 1.0
+    assert "does not model power" in design["note"]

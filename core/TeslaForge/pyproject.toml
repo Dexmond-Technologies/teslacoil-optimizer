@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "teslaforge"
 version = "0.1.0"
-description = "The single greatest, most powerful, revolutionary open-source Tesla Coil design optimizer."
+description = "Closed-form Tesla coil formulas and an Optuna search. Prototype."
 readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
 authors = [
-    {name = "TeslaForge Architect", email = "architect@teslaforge.dev"}
+    {name = "Dexmond Technologies"}
 ]
 dependencies = [
     "numpy>=1.26.0",

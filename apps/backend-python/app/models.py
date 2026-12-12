@@ -1,55 +1,65 @@
+from typing import List, Optional
+
 from pydantic import BaseModel, Field
-from typing import Optional, List
 
-class CoilSpecs(BaseModel):
-    turns: float = Field(..., gt=0)
-    wire_gauge_awg: int = Field(..., ge=-10, le=40) # Allow huge gauges for MW
-    diameter_mm: float = Field(..., gt=0)
-    height_mm: float = Field(..., gt=0)
-    material: str = Field("Copper", description="Copper, Aluminum, or NbTi_Superconductor")
-    cooling_system: str = Field("Air", description="Air, Oil, or LN2_Cryo")
 
-class CapacitorSpecs(BaseModel):
-    capacitance_nf: float = Field(..., gt=0)
-    voltage_rating_kv: float = Field(..., gt=0)
+class PrimaryInput(BaseModel):
+    turns: float = Field(..., gt=0, le=50)
+    inner_diameter_mm: float = Field(..., gt=0, le=2000)
+    wire_diameter_mm: float = Field(..., gt=0, le=30)
+    turn_spacing_mm: float = Field(..., ge=0, le=50)
 
-class ToroidSpecs(BaseModel):
-    major_diameter_mm: float = Field(..., gt=0)
-    minor_diameter_mm: float = Field(..., gt=0)
 
-class PowerSource(BaseModel):
-    voltage_v: float = Field(..., gt=0)
-    frequency_hz: float = Field(..., gt=0)
-    type: str = Field(..., description="NST, MOT, SSTC, DRSSTC, or MW_Grid_Tap")
+class SecondaryInput(BaseModel):
+    turns: int = Field(..., gt=0, le=20000)
+    diameter_mm: float = Field(..., gt=0, le=2000)
+    wire_diameter_mm: float = Field(..., gt=0, le=5)
+    insulation_thickness_mm: float = Field(0.0, ge=0, le=1)
+    turn_spacing_mm: float = Field(0.0, ge=0, le=5)
 
-class InfrastructureSpecs(BaseModel):
-    target_distance_km: float = Field(1.0, ge=0)
-    phased_array_nodes: int = Field(1, ge=1)
-    sync_ms: float = Field(0.0, ge=0)
 
-class EnvironmentalSpecs(BaseModel):
-    altitude_m: float = Field(0.0)
-    humidity_pct: float = Field(50.0)
+class ToroidInput(BaseModel):
+    major_diameter_mm: float = Field(..., gt=0, le=3000)
+    minor_diameter_mm: float = Field(..., gt=0, le=1500)
 
-class OptimizationInput(BaseModel):
-    primary_coil: CoilSpecs
-    secondary_coil: CoilSpecs
-    top_load: ToroidSpecs
-    primary_capacitor: CapacitorSpecs
-    power_source: PowerSource
-    infrastructure: InfrastructureSpecs
-    environment: EnvironmentalSpecs
-    frontier_mode: bool = Field(False)
+
+class CapacitorInput(BaseModel):
+    capacitance_nf: float = Field(..., gt=0, le=100000)
+    voltage_rating_kv: float = Field(..., gt=0, le=200)
+
+
+class EvaluationInput(BaseModel):
+    primary_coil: PrimaryInput
+    secondary_coil: SecondaryInput
+    top_load: ToroidInput
+    primary_capacitor: CapacitorInput
+    supply_voltage_v: float = Field(
+        ...,
+        gt=0,
+        le=100000,
+        description="Used only for the capacitor voltage-rating check. It does not enter L, C, f, k, or R.",
+    )
+
 
 class SafetyFlags(BaseModel):
-    level: str  # "Green", "Yellow", "Red", "Frontier"
+    level: str
     warnings: List[str]
 
-class OptimizationResult(BaseModel):
+
+class EvaluationResult(BaseModel):
+    primary_inductance_uh: float
+    secondary_inductance_uh: float
+    secondary_self_capacitance_pf: float
+    top_load_capacitance_pf: float
+    secondary_capacitance_pf: float
     primary_resonant_frequency_khz: float
     secondary_resonant_frequency_khz: float
-    coupling_k: float
-    efficiency_estimate_pct: float
-    estimated_spark_length_m: float
-    city_power_delivery_kw: float
+    tuning_delta_khz: float
+    coupling_k: Optional[float] = None
+    secondary_dc_resistance_ohm: float
+    secondary_ac_resistance_ohm: float
+    secondary_winding_height_mm: float
+    secondary_wire_length_m: float
+    primary_outer_diameter_mm: float
+    estimate_note: str
     safety_profile: SafetyFlags

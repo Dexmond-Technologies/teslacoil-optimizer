@@ -1,6 +1,6 @@
 # TeslaForge
 
-The single greatest, most powerful, revolutionary open-source Tesla Coil design optimizer and full-lifecycle engineering platform in human history.
+Closed-form coil formulas and an Optuna search. Prototype. Milestone 1 is the piece that exists. The later milestones are not built.
 
 ## Vision
 TeslaForge aims to surpass all existing tools (JavaTC, PyTeslaCoil, MagnetiCalc, UD3) by integrating parametric geometry, multi-objective machine learning optimization (Optuna/Genetic Algorithms), rigorous transient simulation, and complete CAD/Manufacturing pipelines into one monolithic, world-class platform.
@@ -15,11 +15,7 @@ TeslaForge aims to surpass all existing tools (JavaTC, PyTeslaCoil, MagnetiCalc,
 
 ## Our Philosophy: For Humanity & Open Science
 
-This project is built and released as a gift to humanity. We believe that deep physical engineering should not be locked behind corporate paywalls or restricted proprietary software. By open-sourcing TeslaForge, we aim to accelerate the global transition to transparent, high-fidelity scientific simulation.
-
-**Dexmond Technologies is building this so that anyone on Earth can fork this code, adapt it, change it, and make it their own if they feel the calling.** 
-
-No matter what blocks us, **we will keep pushing.**
+The formulas are Wheeler, Medhurst, an isolated-toroid capacitance, and a Neumann coupling sum. A published-JavaTC comparison is in `FORMULA_CHECK.md`. That comparison is not a measurement of a built coil.
 
 ## License
 MIT

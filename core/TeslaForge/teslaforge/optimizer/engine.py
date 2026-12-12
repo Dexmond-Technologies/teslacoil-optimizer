@@ -26,9 +26,9 @@ class TeslaForgeOptimizer:
         self, target_power_w: float, primary_cap_f: float, target_fres_hz: float = None
     ):
         """
-        :param target_power_w: The design power input in Watts.
-        :param primary_cap_f: MMC / primary capacitor size in Farads.
-        :param target_fres_hz: (Optional) specific resonant frequency target.
+        :param target_power_w: Stored for callers. This search does not use power, spark length, or loss.
+        :param primary_cap_f: Primary capacitor size in farads.
+        :param target_fres_hz: Optional secondary frequency target in hertz.
         """
         self.target_power_w = target_power_w
         self.primary_cap_f = primary_cap_f
@@ -206,3 +206,81 @@ class TeslaForgeOptimizer:
         study = optuna.create_study(directions=["minimize", "minimize"])
         study.optimize(self.objective, n_trials=n_trials, callbacks=callbacks)
         return study
+
+    def design_from_study(self, study) -> dict:
+        """
+        Pick the completed trial with the smallest frequency mismatch,
+        then the shortest secondary wire, and retune primary turns to that secondary.
+        Primary wire diameter is fixed at 6 mm inside the search.
+        """
+        complete = [
+            trial
+            for trial in study.trials
+            if trial.values and len(trial.values) >= 2
+        ]
+        if not complete:
+            raise RuntimeError("The search produced no completed trial.")
+
+        best = min(complete, key=lambda trial: (trial.values[0], trial.values[1]))
+        params = dict(best.params)
+        tuned_turns = self.local_tune_primary_turns(params)
+        params["pri_turns"] = tuned_turns
+
+        sec_wire = Wire(
+            diameter_mm=params["sec_wire_dia"], insulation_thickness_mm=0.02
+        )
+        secondary = SecondaryCoil(
+            radius_mm=params["sec_radius_mm"],
+            turns=int(params["sec_turns"]),
+            wire=sec_wire,
+            turn_spacing_mm=0.0,
+        )
+        topload = Topload(
+            major_diameter_mm=params["top_major_mm"],
+            minor_diameter_mm=params["top_minor_mm"],
+        )
+        primary = PrimaryCoil(
+            inner_radius_mm=params["sec_radius_mm"] + params["pri_clearance_mm"],
+            turns=tuned_turns,
+            wire=Wire(diameter_mm=6.0, insulation_thickness_mm=0.0),
+            turn_spacing_mm=params["pri_spacing_mm"],
+        )
+
+        l_sec = calc_helical_inductance_wheeler(
+            secondary.radius_mm / 1000.0, secondary.height_mm / 1000.0, secondary.turns
+        )
+        c_sec = calc_medhurst_capacitance(
+            secondary.radius_mm / 1000.0, secondary.height_mm / 1000.0
+        ) + calc_toroid_capacitance(
+            topload.major_diameter_mm / 1000.0, topload.minor_diameter_mm / 1000.0
+        )
+        l_pri = calc_flat_spiral_inductance_wheeler(
+            primary.inner_radius_mm / 1000.0,
+            primary.outer_radius_mm / 1000.0,
+            primary.turns,
+        )
+        f_sec = calc_resonant_frequency(l_sec, c_sec)
+        f_pri = calc_resonant_frequency(l_pri, self.primary_cap_f)
+
+        return {
+            "sec_diameter_mm": params["sec_radius_mm"] * 2.0,
+            "sec_turns": int(params["sec_turns"]),
+            "sec_wire_diameter_mm": float(params["sec_wire_dia"]),
+            "sec_insulation_mm": 0.02,
+            "sec_spacing_mm": 0.0,
+            "pri_inner_diameter_mm": primary.inner_radius_mm * 2.0,
+            "pri_turns": float(tuned_turns),
+            "pri_spacing_mm": float(params["pri_spacing_mm"]),
+            "pri_wire_diameter_mm": 6.0,
+            "top_major_mm": float(params["top_major_mm"]),
+            "top_minor_mm": float(params["top_minor_mm"]),
+            "tuning_error_hz": abs(f_pri - f_sec),
+            "secondary_wire_length_m": secondary.wire_length_m,
+            "note": (
+                "The search minimizes frequency mismatch and secondary wire length, "
+                "then adjusts primary turns toward the secondary frequency. "
+                "It does not model power, spark length, or loss. "
+                "Primary wire diameter is fixed at 6 mm. "
+                "Secondary insulation thickness is fixed at 0.02 mm and the secondary is close-wound."
+            ),
+        }

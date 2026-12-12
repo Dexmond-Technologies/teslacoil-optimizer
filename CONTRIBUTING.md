@@ -1,6 +1,6 @@
 # 🤝 Contributing to Tesla Coil Optimizer (TCO)
 
-Thank you for choosing to help make the **Tesla Coil Optimizer (TCO)** the most powerful open-source electromagnetic resonant engineering system on Earth! We are excited to collaborate with you.
+Thanks for helping with the Tesla Coil Optimizer. It is a prototype calculator and search, not a measured-coil tool.
 
 Before contributing, please read this guide to ensure a smooth, professional, and efficient development experience.
 
@@ -12,9 +12,8 @@ TCO is structured as a clean monorepo:
 
 *   `core/TeslaForge/`: The standalone python physics engine, containing physical closed-form formulas and multi-objective solvers.
 *   `apps/frontend/`: The cyber-industrial telemetry HUD, built in React, Vite, and TypeScript.
-*   `apps/backend-python/`: FastAPI REST service that interfaces with the physics engine.
-*   `apps/integration-java/`: (Optional) The Spring Boot enterprise integration proxy gateway.
-*   `reference_repos/`: A `.gitignore`d directory containing local copies of community reference calculators, interrupters, and MIDI players.
+*   `apps/backend-python/`: FastAPI service that calls the physics engine.
+*   `reference_repos/`: A gitignored directory for local copies of community references.
 
 ---
 
@@ -47,11 +46,6 @@ To start the entire microservices stack locally with one command:
 cd apps
 # Start standard open-source stack
 docker compose up --build
-```
-For enterprise runs that include the Spring Boot gateway service:
-```bash
-cd apps
-docker compose --profile enterprise up --build
 ```
 
 ---
