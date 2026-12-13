@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { RefreshCw } from 'lucide-react';
 import CoilViewer3D from './components/CoilViewer3D';
+import CoilSection from './components/CoilSection';
 import { Chart as ChartJS, CategoryScale, LinearScale, LogarithmicScale, PointElement, LineElement, Title, Tooltip, Legend } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 
@@ -102,6 +102,18 @@ type Params = {
   supplyVoltageKv: number;
 };
 
+type Slider = {
+  label: string;
+  key: keyof Params;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  digits: number;
+};
+
+type View = 'workspace' | 'search' | 'engine';
+
 const INITIAL: Params = {
   priTurns: 6,
   priInnerDiameterMm: 160,
@@ -119,10 +131,98 @@ const INITIAL: Params = {
   supplyVoltageKv: 12,
 };
 
+const PRODUCT_VERSION = '0.0.0';
+
+const SLIDERS: Slider[] = [
+  { label: 'Primary turns', key: 'priTurns', min: 1, max: 20, step: 0.1, unit: 'turns', digits: 1 },
+  { label: 'Primary inner diameter', key: 'priInnerDiameterMm', min: 40, max: 600, step: 1, unit: 'mm', digits: 0 },
+  { label: 'Primary wire diameter', key: 'priWireDiameterMm', min: 1, max: 15, step: 0.1, unit: 'mm', digits: 1 },
+  { label: 'Primary turn spacing', key: 'priSpacingMm', min: 0, max: 20, step: 0.5, unit: 'mm', digits: 1 },
+  { label: 'Secondary turns', key: 'secTurns', min: 50, max: 2500, step: 1, unit: 'turns', digits: 0 },
+  { label: 'Secondary diameter', key: 'secDiameterMm', min: 20, max: 400, step: 1, unit: 'mm', digits: 0 },
+  { label: 'Secondary wire diameter', key: 'secWireDiameterMm', min: 0.1, max: 1.5, step: 0.01, unit: 'mm', digits: 2 },
+  { label: 'Secondary insulation', key: 'secInsulationMm', min: 0, max: 0.2, step: 0.01, unit: 'mm', digits: 2 },
+  { label: 'Secondary turn spacing', key: 'secSpacingMm', min: 0, max: 1, step: 0.01, unit: 'mm', digits: 2 },
+  { label: 'Topload major diameter', key: 'topMajorMm', min: 40, max: 800, step: 1, unit: 'mm', digits: 0 },
+  { label: 'Topload minor diameter', key: 'topMinorMm', min: 10, max: 200, step: 1, unit: 'mm', digits: 0 },
+  { label: 'Primary capacitance', key: 'capacitanceNf', min: 1, max: 200, step: 0.5, unit: 'nF', digits: 1 },
+  { label: 'Capacitor rating', key: 'capVoltageKv', min: 1, max: 50, step: 0.5, unit: 'kV', digits: 1 },
+  { label: 'Supply voltage', key: 'supplyVoltageKv', min: 1, max: 30, step: 0.5, unit: 'kV', digits: 1 },
+];
+
+const GROUPS: { title: string; keys: (keyof Params)[] }[] = [
+  { title: 'Primary', keys: ['priTurns', 'priInnerDiameterMm', 'priWireDiameterMm', 'priSpacingMm'] },
+  { title: 'Secondary', keys: ['secTurns', 'secDiameterMm', 'secWireDiameterMm', 'secInsulationMm', 'secSpacingMm'] },
+  { title: 'Topload', keys: ['topMajorMm', 'topMinorMm'] },
+  { title: 'Capacitor and supply', keys: ['capacitanceNf', 'capVoltageKv', 'supplyVoltageKv'] },
+];
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function fill(value: number, min: number, max: number) {
+  if (max === min) return '0%';
+  return `${((value - min) / (max - min)) * 100}%`;
+}
+
+function figure(value: number | null | undefined, digits: number, unit: string) {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return `${value.toFixed(digits)} ${unit}`;
+}
+
+function Field({
+  slider,
+  value,
+  live,
+  onChange,
+}: {
+  slider: Slider;
+  value: number;
+  live: boolean;
+  onChange: (value: number) => void;
+}) {
+  const id = `param-${slider.key}`;
+  return (
+    <div className={live ? 'field is-live' : 'field'}>
+      <div className="field-label">
+        <label htmlFor={id}>{slider.label}</label>
+        <span className="field-unit">{slider.unit}</span>
+      </div>
+      <div className="field-control">
+        <input
+          id={id}
+          type="range"
+          min={slider.min}
+          max={slider.max}
+          step={slider.step}
+          value={value}
+          style={{ ['--fill' as string]: fill(value, slider.min, slider.max) }}
+          onChange={(event) => onChange(parseFloat(event.target.value))}
+        />
+        <input
+          className="num"
+          aria-label={`${slider.label} value`}
+          type="number"
+          min={slider.min}
+          max={slider.max}
+          step={slider.step}
+          value={Number(value.toFixed(slider.digits))}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            if (Number.isFinite(next)) onChange(clamp(next, slider.min, slider.max));
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [params, setParams] = useState<Params>(INITIAL);
   const [activeParam, setActiveParam] = useState<string | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const [view, setView] = useState<View>('workspace');
+  const [viz, setViz] = useState<'model' | 'section'>('model');
   const [results, setResults] = useState<EvaluationResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,12 +244,14 @@ function App() {
   const priOuterRadiusMm =
     params.priInnerDiameterMm / 2 +
     params.priTurns * (params.priWireDiameterMm + params.priSpacingMm);
+  const apiOffline = Boolean(error && /offline|Physics engine|port 8000/i.test(error));
 
   const runLiveOptimization = () => {
     if (isOptimizing) return;
     setIsOptimizing(true);
     setTelemetry([]);
     setDesign(null);
+    setView('search');
 
     const ws = new WebSocket(`${WS_BASE}/api/ws/optimize`);
     wsRef.current = ws;
@@ -204,6 +306,7 @@ function App() {
     if (evolving) return;
     setEvolving(true);
     setEvolveError(null);
+    setView('engine');
     try {
       const response = await fetch(`${API_BASE}/api/krittr/evolve`, {
         method: 'POST',
@@ -253,10 +356,6 @@ function App() {
     }
     setEvolving(false);
   };
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -328,332 +427,348 @@ function App() {
     setTimeout(() => setActiveParam(null), 200);
   };
 
-  const getReadoutClass = (key: string) =>
-    `font-tech text-right ${activeParam === key ? 'text-white' : 'text-[#A0A0A0]'}`;
+  const sliderByKey = Object.fromEntries(SLIDERS.map((slider) => [slider.key, slider])) as Record<keyof Params, Slider>;
 
-  const getSafetyLevelColor = (level?: string) => {
-    switch (level?.toLowerCase()) {
-      case 'green':
-      case 'yellow':
-      case 'red':
-        return 'text-white';
-      default:
-        return 'text-[#A0A0A0]';
-    }
-  };
-
-  const sliders: { label: string; key: keyof Params; min: number; max: number; step: number; unit: string; digits: number }[] = [
-    { label: 'Primary turns', key: 'priTurns', min: 1, max: 20, step: 0.1, unit: '', digits: 1 },
-    { label: 'Primary inner diameter', key: 'priInnerDiameterMm', min: 40, max: 600, step: 1, unit: ' mm', digits: 0 },
-    { label: 'Primary wire diameter', key: 'priWireDiameterMm', min: 1, max: 15, step: 0.1, unit: ' mm', digits: 1 },
-    { label: 'Primary turn spacing', key: 'priSpacingMm', min: 0, max: 20, step: 0.5, unit: ' mm', digits: 1 },
-    { label: 'Secondary turns', key: 'secTurns', min: 50, max: 2500, step: 1, unit: '', digits: 0 },
-    { label: 'Secondary diameter', key: 'secDiameterMm', min: 20, max: 400, step: 1, unit: ' mm', digits: 0 },
-    { label: 'Secondary wire diameter', key: 'secWireDiameterMm', min: 0.1, max: 1.5, step: 0.01, unit: ' mm', digits: 2 },
-    { label: 'Secondary insulation', key: 'secInsulationMm', min: 0, max: 0.2, step: 0.01, unit: ' mm', digits: 2 },
-    { label: 'Secondary turn spacing', key: 'secSpacingMm', min: 0, max: 1, step: 0.01, unit: ' mm', digits: 2 },
-    { label: 'Topload major diameter', key: 'topMajorMm', min: 40, max: 800, step: 1, unit: ' mm', digits: 0 },
-    { label: 'Topload minor diameter', key: 'topMinorMm', min: 10, max: 200, step: 1, unit: ' mm', digits: 0 },
-    { label: 'Primary capacitance', key: 'capacitanceNf', min: 1, max: 200, step: 0.5, unit: ' nF', digits: 1 },
-    { label: 'Capacitor rating', key: 'capVoltageKv', min: 1, max: 50, step: 0.5, unit: ' kV', digits: 1 },
-    { label: 'Supply voltage', key: 'supplyVoltageKv', min: 1, max: 30, step: 0.5, unit: ' kV', digits: 1 },
+  const estimateRows: [string, string][] = [
+    ['Secondary capacitance', figure(results?.secondary_capacitance_pf, 2, 'pF')],
+    ['Self-capacitance', figure(results?.secondary_self_capacitance_pf, 2, 'pF')],
+    ['Topload capacitance', figure(results?.top_load_capacitance_pf, 2, 'pF')],
+    ['Primary frequency', figure(results?.primary_resonant_frequency_khz, 2, 'kHz')],
+    ['Secondary Rdc', figure(results?.secondary_dc_resistance_ohm, 2, 'Ω')],
+    ['Tuning delta', figure(results?.tuning_delta_khz, 2, 'kHz')],
+    ['Coupling coefficient', results?.coupling_k == null ? 'not computed' : results.coupling_k.toFixed(3)],
+    ['Primary inductance', figure(results?.primary_inductance_uh, 2, 'µH')],
+    ['Secondary inductance', figure(results?.secondary_inductance_uh, 2, 'µH')],
+    ['Secondary Rac at resonance', figure(results?.secondary_ac_resistance_ohm, 2, 'Ω')],
+    ['Secondary wire length', figure(results?.secondary_wire_length_m, 1, 'm')],
+    ['Secondary winding height', figure(results?.secondary_winding_height_mm, 1, 'mm')],
+    ['Primary outer diameter', figure(results?.primary_outer_diameter_mm, 1, 'mm')],
   ];
 
-  const figure = (label: string, value: string) => (
-    <div className="bg-[rgba(0,0,0,0.4)] p-3 border border-metallic-steel/20 rounded-sm">
-      <p className="text-[10px] text-metallic-steel mb-1 uppercase">{label}</p>
-      <p className="text-lg text-white">{value}</p>
-    </div>
-  );
-
   return (
-    <div className="min-h-screen bg-black relative p-6 flex flex-col items-center">
-      <header className={`w-full max-w-[1400px] mb-4 flex justify-between items-end border-b border-[#333333] pb-4 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-        <div>
-          <p className="text-[10px] tracking-[0.2em] text-[#777777] uppercase">Dexmond Technologies</p>
-          <h1 className="font-tech text-xl tracking-wide text-white uppercase mt-1">
-            Tesla Coil Optimizer <span className="text-[#777777]">/ Prototype</span>
-          </h1>
-          <p className="text-xs text-[#A0A0A0] mt-1">Closed-form estimate. Not a measured coil.</p>
+    <div className="shell">
+      <header className="topbar">
+        <div className="brand">
+          <span className="mark" aria-hidden="true">D</span>
+          <span className="brand-name">Dexmond</span>
+          <span className="brand-rule" aria-hidden="true" />
+          <span className="product">Tesla Coil Optimizer</span>
         </div>
-        <div className="text-right flex items-center gap-4">
-          {loading && <RefreshCw className="text-white w-4 h-4 animate-spin" />}
-          <p className="text-xs text-[#A0A0A0]">
-            API: <span className="text-white">{error ? 'OFFLINE' : 'ONLINE'}</span>
-          </p>
+        <nav className="nav" aria-label="Application">
+          <button type="button" aria-pressed={view === 'workspace'} onClick={() => setView('workspace')}>Workspace</button>
+          <button type="button" aria-pressed={view === 'search'} onClick={() => setView('search')}>
+            Search
+            {isOptimizing ? <span className="nav-dot" /> : null}
+          </button>
+          <button type="button" aria-pressed={view === 'engine'} onClick={() => setView('engine')}>
+            Engine
+            {evolving ? <span className="nav-dot" /> : null}
+          </button>
+        </nav>
+        <div className="status">
+          <span className="status-live">
+            <span className={apiOffline ? 'dot is-off' : 'dot is-on'} />
+            {apiOffline ? 'API offline' : loading ? 'Updating estimate' : 'API connected'}
+          </span>
+          <span className="credit">Built by Grok</span>
+          <span>Version {PRODUCT_VERSION} · Prototype</span>
         </div>
       </header>
 
-      <main className="w-full max-w-[1400px] grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <section className={`lg:col-span-3 glass-panel p-6 flex flex-col max-h-[85vh] overflow-y-auto opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-          <h2 className="text-white font-tech tracking-widest text-sm mb-6 border-b border-[#333333] pb-2">
-            Coil geometry
-          </h2>
-          <div className="flex flex-col gap-6">
-            {sliders.map((slider) => (
-              <div key={slider.key} className="relative group">
-                <div className="flex justify-between mb-2">
-                  <span className="text-xs text-metallic-steel uppercase tracking-wider group-hover:text-white transition-colors">{slider.label}</span>
-                  <span className={getReadoutClass(slider.key)}>
-                    {params[slider.key].toFixed(slider.digits)}
-                    {slider.unit}
-                  </span>
+      {view === 'workspace' && (
+        <main className="workspace">
+          <section className="pane">
+            <div className="pane-head">
+              <span className="pane-title">Parameters</span>
+              <span className="chip" tabIndex={0} data-tip="Values you enter. They are inputs to the estimate, not results.">Input</span>
+            </div>
+            <div className="pane-body">
+              {GROUPS.map((group) => (
+                <div className="group" key={group.title}>
+                  <h3>{group.title}</h3>
+                  {group.keys.map((key) => (
+                    <Field
+                      key={key}
+                      slider={sliderByKey[key]}
+                      value={params[key]}
+                      live={activeParam === key}
+                      onChange={(value) => handleSlider(key, value)}
+                    />
+                  ))}
                 </div>
-                <input
-                  type="range"
-                  min={slider.min}
-                  max={slider.max}
-                  step={slider.step}
-                  value={params[slider.key]}
-                  onChange={(event) => handleSlider(slider.key, parseFloat(event.target.value))}
-                />
+              ))}
+              <div className="group">
+                <h3>Winding</h3>
+                <p className="group-note">Derived on this page from the parameters above. The engine figures are in Estimates.</p>
+                <div className="metric">
+                  <span>Secondary winding height</span>
+                  <b>{secHeightMm.toFixed(1)} mm</b>
+                </div>
+                <div className="metric">
+                  <span>Primary outer diameter</span>
+                  <b>{(priOuterRadiusMm * 2).toFixed(1)} mm</b>
+                </div>
               </div>
-            ))}
-          </div>
-          <p className="text-[10px] text-metallic-steel mt-4 uppercase tracking-wider">
-            Winding height from wire: {secHeightMm.toFixed(1)} mm
-          </p>
-        </section>
-
-        <section className={`lg:col-span-6 flex flex-col gap-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-          <div className="glass-panel p-6">
-            <h3 className="text-xs text-[#777777] tracking-widest uppercase">Secondary resonance</h3>
-            <p className="mt-3 text-3xl font-tech text-white">
-              {results ? results.secondary_resonant_frequency_khz.toFixed(2) : '—'} <span className="text-sm text-[#A0A0A0]">kHz estimate</span>
-            </p>
-          </div>
-
-          <div className="glass-panel h-80 p-0 relative overflow-hidden">
-            <CoilViewer3D
-              priTurns={params.priTurns}
-              secTurns={params.secTurns}
-              secRadiusMm={params.secDiameterMm / 2}
-              secHeightMm={secHeightMm}
-              priInnerRadiusMm={params.priInnerDiameterMm / 2}
-              priOuterRadiusMm={priOuterRadiusMm}
-              topMajorMm={params.topMajorMm}
-              topMinorMm={params.topMinorMm}
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-4">
-            <div className="glass-panel p-3 text-center">
-              <p className="text-[10px] text-metallic-steel mb-1">TUNING DELTA</p>
-              <p className="text-sm text-white">{results ? `${results.tuning_delta_khz.toFixed(2)} kHz` : '—'}</p>
             </div>
-            <div className="glass-panel p-3 text-center">
-              <p className="text-[10px] text-metallic-steel mb-1">COUPLING k</p>
-              <p className="text-sm text-white">{results?.coupling_k == null ? 'not computed' : results.coupling_k.toFixed(3)}</p>
+            <div className="pane-foot">
+              <button type="button" className="btn btn-block" onClick={runLiveOptimization} disabled={isOptimizing}>
+                {isOptimizing ? 'Searching coil dimensions…' : 'Search coil dimensions'}
+              </button>
+              {design ? (
+                <p className="fine">
+                  Last search, {design.n_trials} trials. Tuning difference {design.tuning_error_hz.toFixed(1)} Hz. Those parameters are now loaded here.
+                </p>
+              ) : null}
             </div>
-            <div className="glass-panel p-3 text-center">
-              <p className="text-[10px] text-metallic-steel mb-1">CHECKS</p>
-              <p className={`text-sm uppercase ${getSafetyLevelColor(results?.safety_profile.level)}`}>
-                {results ? results.safety_profile.level : 'UNKNOWN'}
+          </section>
+
+          <section className="pane pane-viz">
+            <div className="pane-head">
+              <span className="pane-title">Coil</span>
+              <div className="seg" role="group" aria-label="Visualisation">
+                <button type="button" aria-pressed={viz === 'model'} onClick={() => setViz('model')}>Model</button>
+                <button type="button" aria-pressed={viz === 'section'} onClick={() => setViz('section')}>Section</button>
+              </div>
+            </div>
+            <div className="viewer-frame">
+              {viz === 'model' ? (
+                <CoilViewer3D
+                  priTurns={params.priTurns}
+                  secTurns={params.secTurns}
+                  secRadiusMm={params.secDiameterMm / 2}
+                  secHeightMm={secHeightMm}
+                  secWireDiameterMm={params.secWireDiameterMm}
+                  priInnerRadiusMm={params.priInnerDiameterMm / 2}
+                  priOuterRadiusMm={priOuterRadiusMm}
+                  priWireDiameterMm={params.priWireDiameterMm}
+                  topMajorMm={params.topMajorMm}
+                  topMinorMm={params.topMinorMm}
+                />
+              ) : (
+                <CoilSection
+                  secDiameterMm={params.secDiameterMm}
+                  secHeightMm={secHeightMm}
+                  priInnerDiameterMm={params.priInnerDiameterMm}
+                  priOuterDiameterMm={priOuterRadiusMm * 2}
+                  topMajorMm={params.topMajorMm}
+                  topMinorMm={params.topMinorMm}
+                />
+              )}
+            </div>
+            <div className="dim-strip">
+              <span>Height <b>{secHeightMm.toFixed(1)} mm</b></span>
+              <span>Secondary <b>{params.secDiameterMm.toFixed(0)} mm</b></span>
+              <span>Topload <b>{params.topMajorMm.toFixed(0)} × {params.topMinorMm.toFixed(0)} mm</b></span>
+              <span>Primary outer <b>{(priOuterRadiusMm * 2).toFixed(1)} mm</b></span>
+            </div>
+          </section>
+
+          <section className="pane">
+            <div className="pane-head">
+              <span className="pane-title">Estimates</span>
+              <span className="chip" tabIndex={0} data-tip="Closed-form TeslaForge results for the current parameters. Not a measurement of a built coil.">Estimate</span>
+            </div>
+            <div className="pane-body">
+              <div className="hero">
+                <p className="hero-kicker">Secondary resonance</p>
+                <p className="hero-value">
+                  {results ? results.secondary_resonant_frequency_khz.toFixed(2) : '—'}
+                  <span>kHz</span>
+                </p>
+                <p className="hero-note">No measured coil is loaded.</p>
+              </div>
+              {estimateRows.slice(0, 7).map(([label, value]) => (
+                <div className="metric" key={label}>
+                  <span>{label}</span>
+                  <b>{value}</b>
+                </div>
+              ))}
+              <div className="block">
+                <h3>Validation</h3>
+                <p className="fine">Capacitor-rating and geometry checks from the API. Not a measurement and not a safety approval.</p>
+                <div className="metric">
+                  <span>Check level</span>
+                  <b>{results ? results.safety_profile.level : 'Unknown'}</b>
+                </div>
+                <ul className="notes">
+                  {results && results.safety_profile.warnings.length > 0 ? (
+                    results.safety_profile.warnings.map((warning) => <li key={warning}>{warning}</li>)
+                  ) : (
+                    <li>No capacitor-rating or geometry check failed.</li>
+                  )}
+                  {error ? (
+                    <li>
+                      {error}
+                      {apiOffline ? ' Start the Python API on port 8000.' : ''}
+                    </li>
+                  ) : null}
+                </ul>
+              </div>
+              {estimateRows.slice(7).map(([label, value]) => (
+                <div className="metric" key={label}>
+                  <span>{label}</span>
+                  <b>{value}</b>
+                </div>
+              ))}
+              {results?.estimate_note ? <p className="fine" style={{ marginTop: 14 }}>{results.estimate_note}</p> : null}
+            </div>
+          </section>
+        </main>
+      )}
+
+      {view === 'search' && (
+        <main className="stage">
+          <div className="stage-head">
+            <div>
+              <h2>Coil-dimension search</h2>
+              <p className="stage-copy">Optuna search of the TeslaForge score. Not Krittr. Not a neuroevolution record. The curve is the search score, not a measurement.</p>
+            </div>
+            <button type="button" className="btn" onClick={runLiveOptimization} disabled={isOptimizing}>
+              {isOptimizing ? 'Searching coil dimensions…' : 'Search coil dimensions'}
+            </button>
+          </div>
+          <div className="chart-frame">
+            {telemetry.length > 0 ? (
+              <Line
+                data={{
+                  labels: telemetry.map((point) => point.trial),
+                  datasets: [
+                    {
+                      label: 'Tuning mismatch (kHz)',
+                      data: telemetry.map((point) => Math.max(1e-6, point.tuning_error_khz)),
+                      borderColor: '#ffffff',
+                      backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                      borderWidth: 1.5,
+                      pointRadius: 0,
+                      tension: 0.05,
+                    },
+                  ],
+                }}
+                options={{
+                  responsive: true,
+                  maintainAspectRatio: false,
+                  animation: { duration: 0 },
+                  plugins: { legend: { display: false }, tooltip: { backgroundColor: '#202020', titleColor: '#fff', bodyColor: '#a0a0a0', borderColor: '#2b2b2b', borderWidth: 1 } },
+                  scales: {
+                    x: { display: false },
+                    y: {
+                      type: 'logarithmic',
+                      grid: { color: '#2b2b2b' },
+                      ticks: { color: '#737373' },
+                      border: { color: '#2b2b2b' },
+                    },
+                  },
+                }}
+              />
+            ) : (
+              <div className="chart-empty">The search has not been run. Workspace is showing the coil in the parameters.</div>
+            )}
+          </div>
+          {design ? (
+            <>
+              <table className="sheet">
+                <thead>
+                  <tr>
+                    <th>Returned design</th>
+                    <th>Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td>Secondary diameter</td><td>{design.sec_diameter_mm.toFixed(1)} mm</td></tr>
+                  <tr><td>Secondary turns</td><td>{design.sec_turns}</td></tr>
+                  <tr><td>Secondary wire</td><td>{design.sec_wire_diameter_mm.toFixed(2)} mm</td></tr>
+                  <tr><td>Secondary insulation</td><td>{design.sec_insulation_mm.toFixed(2)} mm</td></tr>
+                  <tr><td>Secondary spacing</td><td>{design.sec_spacing_mm.toFixed(2)} mm</td></tr>
+                  <tr><td>Primary inner diameter</td><td>{design.pri_inner_diameter_mm.toFixed(1)} mm</td></tr>
+                  <tr><td>Primary turns</td><td>{design.pri_turns.toFixed(2)}</td></tr>
+                  <tr><td>Primary spacing</td><td>{design.pri_spacing_mm.toFixed(2)} mm</td></tr>
+                  <tr><td>Primary wire</td><td>{design.pri_wire_diameter_mm.toFixed(1)} mm</td></tr>
+                  <tr><td>Topload</td><td>{design.top_major_mm.toFixed(1)} × {design.top_minor_mm.toFixed(1)} mm</td></tr>
+                  <tr><td>Tuning difference</td><td>{design.tuning_error_hz.toFixed(1)} Hz</td></tr>
+                  <tr><td>Secondary wire length</td><td>{design.secondary_wire_length_m.toFixed(1)} m</td></tr>
+                  <tr><td>Trials</td><td>{design.n_trials}</td></tr>
+                </tbody>
+              </table>
+              <p className="fine" style={{ marginTop: 12 }}>{design.note}</p>
+            </>
+          ) : null}
+          {error && !apiOffline ? <p className="callout">{error}</p> : null}
+        </main>
+      )}
+
+      {view === 'engine' && (
+        <main className="stage">
+          <div className="stage-head">
+            <div>
+              <h2>Engine</h2>
+              <p className="stage-copy">
+                Krittr seed, crossover, and mutation. Fitness is the TeslaForge tuning error plus secondary wire length.
+                This is not the pointmass plant. evo_run remains pointmass-v1 / goto-v1, and this button does not call BasicEvoRun.
+                Coupling in Workspace is the calculator value. Evolutionary fitness does not include it.
               </p>
             </div>
+            <button type="button" className="btn" onClick={runKrittrEvolution} disabled={evolving}>
+              {evolving ? 'Running coil evolution…' : 'Run coil evolution'}
+            </button>
           </div>
-        </section>
-
-        <section className={`lg:col-span-3 flex flex-col gap-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-          <div className="glass-panel p-6 max-h-[55vh] overflow-y-auto">
-            <h2 className="text-white font-tech tracking-widest text-sm mb-6 border-b border-[#333333] pb-2">
-              Estimates
-            </h2>
-            <div className="space-y-3">
-              {figure('Primary inductance', results ? `${results.primary_inductance_uh.toFixed(2)} µH` : '—')}
-              {figure('Secondary inductance', results ? `${results.secondary_inductance_uh.toFixed(2)} µH` : '—')}
-              {figure('Secondary capacitance', results ? `${results.secondary_capacitance_pf.toFixed(2)} pF` : '—')}
-              {figure('Self / topload capacitance', results ? `${results.secondary_self_capacitance_pf.toFixed(2)} / ${results.top_load_capacitance_pf.toFixed(2)} pF` : '—')}
-              {figure('Primary frequency', results ? `${results.primary_resonant_frequency_khz.toFixed(2)} kHz` : '—')}
-              {figure('Secondary Rdc', results ? `${results.secondary_dc_resistance_ohm.toFixed(2)} Ω` : '—')}
-              {figure('Secondary Rac at Fres', results ? `${results.secondary_ac_resistance_ohm.toFixed(2)} Ω` : '—')}
-              {figure('Primary outer diameter', results ? `${results.primary_outer_diameter_mm.toFixed(1)} mm` : '—')}
-            </div>
-            <p className="text-[10px] text-metallic-steel mt-4 leading-relaxed">{results?.estimate_note}</p>
-          </div>
-
-          <div className="glass-panel p-6 overflow-y-auto max-h-[220px]">
-            <h2 className="text-white font-tech tracking-widest text-sm mb-4 border-b border-[#333333] pb-2">
-              Checks
-            </h2>
-            <ul className="space-y-3">
-              {results && results.safety_profile.warnings.length > 0 ? (
-                results.safety_profile.warnings.map((warning) => (
-                  <li key={warning} className="flex items-start gap-2 text-xs text-[#A0A0A0]">
-                    <span className="mt-0.5">■</span>
-                    <span>{warning}</span>
-                  </li>
-                ))
-              ) : (
-                <li className="flex items-start gap-2 text-xs text-metallic-silver">
-                  <span className="mt-0.5">■</span>
-                  <span>No capacitor-rating or geometry check failed. This is not a safety approval.</span>
-                </li>
-              )}
-              {error && (
-                <li className="flex items-start gap-2 text-xs text-white">
-                  <span className="mt-0.5">■</span>
-                  <span>{error}. Start the Python API on port 8000.</span>
-                </li>
-              )}
-            </ul>
-          </div>
-
-          <button
-            onClick={runLiveOptimization}
-            disabled={isOptimizing}
-            className={`w-full border font-tech tracking-[0.14em] py-3 uppercase ${isOptimizing ? 'bg-white text-black border-white' : 'bg-black border-[#333333] text-white hover:border-white'}`}
-          >
-            {isOptimizing ? 'Searching...' : 'Search for a coil'}
-          </button>
-          {design && (
-            <p className="text-[10px] text-metallic-steel leading-relaxed">
-              Search result after {design.n_trials} trials. Tuning difference {design.tuning_error_hz.toFixed(1)} Hz.
-              Secondary wire {design.secondary_wire_length_m.toFixed(1)} m. {design.note}
-            </p>
-          )}
-        </section>
-      </main>
-
-      <section className={`w-full max-w-[1400px] mt-6 glass-panel p-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-        <h2 className="text-white font-tech tracking-widest text-sm mb-4 border-b border-[#333333] pb-2">
-          Optuna search: frequency mismatch
-        </h2>
-        <p className="text-[10px] text-[#777777] mb-3 uppercase tracking-wider">Coil-dimension search. Not Krittr. Not a neuroevolution record.</p>
-        <div className="w-full h-64 bg-black border border-[#333333] p-2">
-          {telemetry.length > 0 ? (
-            <Line
-              data={{
-                labels: telemetry.map((point) => point.trial),
-                datasets: [
-                  {
-                    label: 'Tuning mismatch (kHz)',
-                    data: telemetry.map((point) => Math.max(1e-6, point.tuning_error_khz)),
-                    borderColor: '#ffffff',
-                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                    borderWidth: 2,
-                    pointRadius: 1,
-                    tension: 0.1,
-                  },
-                ],
-              }}
-              options={{
-                responsive: true,
-                maintainAspectRatio: false,
-                animation: { duration: 0 },
-                plugins: { legend: { display: false } },
-                scales: {
-                  x: { display: false },
-                  y: { grid: { color: '#222222' }, ticks: { color: '#A0A0A0' }, type: 'logarithmic' },
-                },
-              }}
-            />
+          {krittr ? (
+            <table className="sheet">
+              <thead>
+                <tr><th>Status</th><th>Value</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>Integration</td><td>{krittr.integration}</td></tr>
+                <tr><td>Coil neuroevolution</td><td>{krittr.coil_neuroevolution ? 'driver, not evo_run' : 'not supported'}</td></tr>
+                <tr><td>Plant</td><td>{krittr.plant}</td></tr>
+                <tr><td>Score rule</td><td>{krittr.score_rule}</td></tr>
+                <tr><td>Caller-supplied fitness</td><td>{krittr.caller_supplied_fitness ? 'yes' : 'no'}</td></tr>
+                <tr><td>Java used</td><td>{krittr.java_used ? 'yes' : 'no'}</td></tr>
+                <tr><td>evo_run</td><td>{krittr.evo_run.built ? 'built' : 'not built'}</td></tr>
+                <tr><td>Coil driver</td><td>{krittr.coil_driver?.built ? `built, ${krittr.coil_driver.phenotype}` : 'not built'}</td></tr>
+                <tr><td>Flight library</td><td className="code">{krittr.flight_library.built ? krittr.flight_library.sha256 : 'not built'}</td></tr>
+                <tr><td>Compiler on {krittr.host}</td><td>{krittr.compiler}. Pinned compiler {krittr.pinned_compiler} is {krittr.pinned_compiler_installed ? 'installed' : 'not installed'}.</td></tr>
+                {krittr.evo_run.error ? <tr><td>Compile error</td><td>{krittr.evo_run.error}</td></tr> : null}
+                {krittr.evo_run.note ? <tr><td>evo_run note</td><td>{krittr.evo_run.note}</td></tr> : null}
+                <tr><td>Boundary</td><td>{krittr.reason}</td></tr>
+              </tbody>
+            </table>
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-[#777777] text-xs uppercase tracking-widest">
-              The search has not been run. The figures above are the coil in the sliders.
-            </div>
+            <p className="stage-copy">{krittrNote ?? 'Loading engine status.'}</p>
           )}
-        </div>
-      </section>
-
-      <section className={`w-full max-w-[1400px] mt-6 glass-panel p-6 opacity-0 ${mounted ? 'animate-fade-in' : ''}`}>
-        <h2 className="text-white font-tech tracking-widest text-sm mb-4 border-b border-[#333333] pb-2">
-          Krittr C++
-        </h2>
-        {krittr ? (
-          <dl className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-3 text-xs">
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Integration</dt>
-              <dd className="text-white mt-1">{krittr.integration}</dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Coil neuroevolution</dt>
-              <dd className="text-white mt-1">{krittr.coil_neuroevolution ? 'driver, not evo_run' : 'not supported'}</dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Plant</dt>
-              <dd className="text-white mt-1">{krittr.plant}</dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Score rule</dt>
-              <dd className="text-white mt-1">{krittr.score_rule}</dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Caller-supplied fitness</dt>
-              <dd className="text-white mt-1">{krittr.caller_supplied_fitness ? 'yes' : 'no'}</dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Java used</dt>
-              <dd className="text-white mt-1">{krittr.java_used ? 'yes' : 'no'}</dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">evo_run</dt>
-              <dd className="text-white mt-1">{krittr.evo_run.built ? 'built' : 'not built'}</dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Coil driver</dt>
-              <dd className="text-white mt-1">
-                {krittr.coil_driver?.built ? `built, ${krittr.coil_driver.phenotype}` : 'not built'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[#777777] uppercase tracking-wider">Flight library</dt>
-              <dd className="text-white mt-1 break-all">{krittr.flight_library.built ? krittr.flight_library.sha256 : 'not built'}</dd>
-            </div>
-            <div className="md:col-span-2">
-              <dt className="text-[#777777] uppercase tracking-wider">Compiler on {krittr.host}</dt>
-              <dd className="text-white mt-1">{krittr.compiler}. Pinned compiler {krittr.pinned_compiler} is {krittr.pinned_compiler_installed ? 'installed' : 'not installed'}.</dd>
-            </div>
-            {krittr.evo_run.error ? (
-              <div className="md:col-span-2">
-                <dt className="text-[#777777] uppercase tracking-wider">Compile error</dt>
-                <dd className="text-[#A0A0A0] mt-1">{krittr.evo_run.error}</dd>
-              </div>
-            ) : null}
-            {krittr.evo_run.note ? (
-              <div className="md:col-span-2">
-                <dt className="text-[#777777] uppercase tracking-wider">evo_run note</dt>
-                <dd className="text-[#A0A0A0] mt-1">{krittr.evo_run.note}</dd>
-              </div>
-            ) : null}
-            <div className="md:col-span-2">
-              <dt className="text-[#777777] uppercase tracking-wider">Boundary</dt>
-              <dd className="text-[#A0A0A0] mt-1">{krittr.reason}</dd>
-            </div>
-          </dl>
-        ) : (
-          <p className="text-xs text-[#A0A0A0]">{krittrNote ?? 'Loading Krittr status.'}</p>
-        )}
-        <p className="text-xs text-[#A0A0A0] mt-4">
-          Krittr seed, crossover, and mutation. Fitness is TeslaForge tuning error and secondary wire length.
-          This is not the pointmass plant. evo_run itself remains pointmass-v1 / goto-v1 and this button does not call BasicEvoRun.
-          Coupling shown after the run is the calculator value. Evolutionary fitness does not include it.
-        </p>
-        <button
-          onClick={runKrittrEvolution}
-          disabled={evolving}
-          className={`mt-3 w-full border font-tech tracking-[0.14em] py-3 uppercase ${evolving ? 'bg-white text-black border-white' : 'bg-black border-[#333333] text-white hover:border-white'}`}
-        >
-          {evolving ? 'Running Krittr coil evolution...' : 'Run Krittr coil evolution'}
-        </button>
-        {evolveError ? <p className="text-xs text-[#A0A0A0] mt-3">{evolveError}</p> : null}
-        {evolveResult ? (
-          <div className="mt-4 text-xs text-[#A0A0A0]">
-            <p>
-              {evolveResult.evaluations} evaluations. Best fitness {evolveResult.best.fitness.toFixed(3)}. Tuning{' '}
-              {evolveResult.best.tuning_hz.toFixed(1)} Hz. Wire {evolveResult.best.wire_m.toFixed(1)} m.
-              Primary turns after local tune {evolveResult.local_tune_primary_turns.toFixed(3)}. {evolveResult.local_tune_note}
-            </p>
-            <ul className="mt-2 space-y-1">
-              {evolveResult.by_generation.map((row) => (
-                <li key={row.generation}>
-                  Generation {row.generation}, index {row.index}, fitness {row.fitness.toFixed(3)}, tuning {row.tuning_hz.toFixed(1)} Hz, wire {row.wire_m.toFixed(1)} m.
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </section>
+          {evolveError ? <p className="callout">{evolveError}</p> : null}
+          {evolveResult ? (
+            <>
+              <p className="fine" style={{ marginTop: 18 }}>
+                Evolution result from this run. {evolveResult.evaluations} evaluations. Best fitness {evolveResult.best.fitness.toFixed(3)}.
+                Tuning {evolveResult.best.tuning_hz.toFixed(1)} Hz. Wire {evolveResult.best.wire_m.toFixed(1)} m.
+                Primary turns after the local tune {evolveResult.local_tune_primary_turns.toFixed(3)}. {evolveResult.local_tune_note}
+              </p>
+              <table className="sheet">
+                <thead>
+                  <tr>
+                    <th>Generation</th>
+                    <th>Index</th>
+                    <th>Fitness</th>
+                    <th>Tuning</th>
+                    <th>Wire</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {evolveResult.by_generation.map((row) => (
+                    <tr key={row.generation}>
+                      <td>{row.generation}</td>
+                      <td>{row.index}</td>
+                      <td>{row.fitness.toFixed(3)}</td>
+                      <td>{row.tuning_hz.toFixed(1)} Hz</td>
+                      <td>{row.wire_m.toFixed(1)} m</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          ) : null}
+        </main>
+      )}
     </div>
   );
 }
