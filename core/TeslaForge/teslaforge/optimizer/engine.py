@@ -139,7 +139,9 @@ class TeslaForgeOptimizer:
         pri_turns = trial.suggest_float("pri_turns", 3.0, 15.0)
         pri_spacing_mm = trial.suggest_float("pri_spacing_mm", 2.0, 10.0)
         top_minor_mm = trial.suggest_float("top_minor_mm", 50.0, 150.0)
-        top_major_mm = trial.suggest_float("top_major_mm", top_minor_mm * 2 + 50.0, 1000.0)
+        top_major_mm = trial.suggest_float(
+            "top_major_mm", top_minor_mm * 2 + 50.0, 1000.0
+        )
         return self.score_candidate(
             sec_radius_mm,
             sec_turns,
@@ -222,9 +224,7 @@ class TeslaForgeOptimizer:
         Primary wire diameter is fixed at 6 mm inside the search.
         """
         complete = [
-            trial
-            for trial in study.trials
-            if trial.values and len(trial.values) >= 2
+            trial for trial in study.trials if trial.values and len(trial.values) >= 2
         ]
         if not complete:
             raise RuntimeError("The search produced no completed trial.")
