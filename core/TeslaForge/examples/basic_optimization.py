@@ -1,15 +1,16 @@
 import time
-from teslaforge.optimizer.engine import TeslaForgeOptimizer
-from teslaforge.core.geometry import PrimaryCoil, SecondaryCoil, Wire, Topload
+
+from teslaforge.core.geometry import PrimaryCoil, SecondaryCoil, Topload, Wire
 from teslaforge.core.physics import (
-    calc_helical_inductance_wheeler,
-    calc_flat_spiral_inductance_wheeler,
-    calc_medhurst_capacitance,
-    calc_toroid_capacitance,
-    calc_resonant_frequency,
-    calc_mutual_inductance_neumann,
     calc_coupling_coefficient,
+    calc_flat_spiral_inductance_wheeler,
+    calc_helical_inductance_wheeler,
+    calc_medhurst_capacitance,
+    calc_mutual_inductance_neumann,
+    calc_resonant_frequency,
+    calc_toroid_capacitance,
 )
+from teslaforge.optimizer.engine import TeslaForgeOptimizer
 
 
 def main():
@@ -33,9 +34,7 @@ def main():
 
     # Pick a balanced trial from the pareto front
     best_trials = study.best_trials
-    best_trial = sorted(best_trials, key=lambda t: t.values[0] + t.values[1] / 1000.0)[
-        0
-    ]
+    best_trial = min(best_trials, key=lambda t: t.values[0] + t.values[1] / 1000.0)
     best_params = best_trial.params
 
     # 2. Local Fine Tuning (SciPy Gradient/Nelder-Mead)

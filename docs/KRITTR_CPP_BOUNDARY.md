@@ -2,7 +2,7 @@
 
 Measured 2026-12-12 on `r-Latitude-5310`. GCC 13.3.0. The pinned compiler in `cpp/README.md` is GCC 14.2.0 Debian package `14.2.0-19`. It is not installed. Ninja is not installed. This is not a gate build.
 
-Source: `/home/r/Documents/Dexmond Technologies/Krittr-cpp`, commit `d3183e08`, branch `lab/cpp-port`. Java under that repo was not compiled and was not called. The nested `Krittr/` checkout inside teslacoil-optimizer was not used.
+Source: `<local-krittr-cpp-checkout>`, commit `d3183e08`, branch `lab/cpp-port`. Java under that repo was not compiled and was not called. The nested `Krittr/` checkout inside teslacoil-optimizer was not used.
 
 ## evo_run
 

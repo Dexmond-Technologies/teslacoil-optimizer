@@ -3,8 +3,9 @@ Parametric geometry models for Tesla Coil components.
 Uses Pydantic for validation to ensure physical constraints are met.
 """
 
-from pydantic import BaseModel, Field, model_validator
 import math
+
+from pydantic import BaseModel, Field, model_validator
 
 
 class Wire(BaseModel):

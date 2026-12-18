@@ -4,7 +4,7 @@
 # This is not the Debian GCC 14.2.0 gate build.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
-KRITTR="/home/r/Documents/Dexmond Technologies/Krittr-cpp/cpp"
+KRITTR="${KRITTR_CPP_DIR:-../Krittr-cpp/cpp}"
 # The evo_run archive is not built -fPIC, so it cannot be linked into a shared object.
 # This archive is the same flight sources built with CMAKE_POSITION_INDEPENDENT_CODE=ON.
 FLIGHT="/tmp/krittr-flight-pic/libkrittr_flight.a"

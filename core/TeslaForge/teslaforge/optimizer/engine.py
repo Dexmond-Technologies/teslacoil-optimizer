@@ -3,18 +3,20 @@ Multi-objective optimization engine powered by Optuna and SciPy.
 Combines global Bayesian/Genetic optimization (NSGA-II) with fine-grained local gradient tuning.
 """
 
+import math
+
+import numpy as np
 import optuna
 from optuna.trial import Trial
-import numpy as np
-import math
 from scipy.optimize import minimize
-from ..core.geometry import PrimaryCoil, SecondaryCoil, Wire, Topload
+
+from ..core.geometry import PrimaryCoil, SecondaryCoil, Topload, Wire
 from ..core.physics import (
-    calc_helical_inductance_wheeler,
     calc_flat_spiral_inductance_wheeler,
+    calc_helical_inductance_wheeler,
     calc_medhurst_capacitance,
-    calc_toroid_capacitance,
     calc_resonant_frequency,
+    calc_toroid_capacitance,
 )
 
 # Disable default Optuna logs for clean CLI output
@@ -23,7 +25,10 @@ optuna.logging.set_verbosity(optuna.logging.WARNING)
 
 class TeslaForgeOptimizer:
     def __init__(
-        self, target_power_w: float, primary_cap_f: float, target_fres_hz: float = None
+        self,
+        target_power_w: float,
+        primary_cap_f: float,
+        target_fres_hz: float | None = None,
     ):
         """
         :param target_power_w: Stored for callers. This search does not use power, spark length, or loss.
@@ -45,12 +50,12 @@ class TeslaForgeOptimizer:
         Used for Neumann mutual inductance calculations.
         """
         # Secondary turns (helical: constant radius, linearly increasing height)
-        sec_turns_int = int(math.ceil(secondary.turns))
+        sec_turns_int = math.ceil(secondary.turns)
         sec_r = np.full(sec_turns_int, secondary.radius_mm / 1000.0)
         sec_z = np.linspace(0.0, secondary.height_mm / 1000.0, sec_turns_int)
 
         # Primary turns (flat spiral: increasing radius, constant height offset)
-        pri_turns_int = int(math.ceil(primary.turns))
+        pri_turns_int = math.ceil(primary.turns)
         pri_r = np.linspace(
             primary.inner_radius_mm / 1000.0,
             primary.outer_radius_mm / 1000.0,
@@ -139,7 +144,9 @@ class TeslaForgeOptimizer:
         pri_turns = trial.suggest_float("pri_turns", 3.0, 15.0)
         pri_spacing_mm = trial.suggest_float("pri_spacing_mm", 2.0, 10.0)
         top_minor_mm = trial.suggest_float("top_minor_mm", 50.0, 150.0)
-        top_major_mm = trial.suggest_float("top_major_mm", top_minor_mm * 2 + 50.0, 1000.0)
+        top_major_mm = trial.suggest_float(
+            "top_major_mm", top_minor_mm * 2 + 50.0, 1000.0
+        )
         return self.score_candidate(
             sec_radius_mm,
             sec_turns,
@@ -222,9 +229,7 @@ class TeslaForgeOptimizer:
         Primary wire diameter is fixed at 6 mm inside the search.
         """
         complete = [
-            trial
-            for trial in study.trials
-            if trial.values and len(trial.values) >= 2
+            trial for trial in study.trials if trial.values and len(trial.values) >= 2
         ]
         if not complete:
             raise RuntimeError("The search produced no completed trial.")

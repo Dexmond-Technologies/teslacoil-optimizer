@@ -15,8 +15,8 @@ import math
 from pathlib import Path
 
 import numpy as np
-
 from teslaforge.core.physics import (
+    calc_coupling_coefficient,
     calc_flat_spiral_inductance_wheeler,
     calc_helical_inductance_wheeler,
     calc_medhurst_capacitance,
@@ -24,7 +24,6 @@ from teslaforge.core.physics import (
     calc_resonant_frequency,
     calc_skin_depth,
     calc_toroid_capacitance,
-    calc_coupling_coefficient,
 )
 
 INCH = 0.0254
@@ -76,13 +75,55 @@ def test_published_javatc_comparison_is_recorded():
     make_k = calc_coupling_coefficient(make_m, make_lp_h, make_l_h)
 
     rows = [
-        _row("Make secondary Wheeler vs JavaTC Ldc", make_l_h * 1e3, 9.822, "mH", "closest pair"),
-        _row("Make secondary Wheeler vs JavaTC Les", make_l_h * 1e3, 9.654, "mH", "different definition"),
-        _row("Make primary Wheeler vs JavaTC Ldc", make_lp_h * 1e6, 25.638, "uH", "flat spiral, lead L excluded"),
-        _row("Make Neumann k vs JavaTC k", make_k, 0.09, "", "JavaTC also has a disc topload"),
-        _row("Hackaday Wheeler vs JavaTC Ldc", hack_l_h * 1e3, 3.912, "mH", "closest pair"),
-        _row("Hackaday Wheeler vs JavaTC Les", hack_l_h * 1e3, 3.88, "mH", "different definition"),
-        _row("Hackaday Medhurst vs JavaTC Cdc", hack_c_self * 1e12, 8.236, "pF", "not established as the same quantity"),
+        _row(
+            "Make secondary Wheeler vs JavaTC Ldc",
+            make_l_h * 1e3,
+            9.822,
+            "mH",
+            "closest pair",
+        ),
+        _row(
+            "Make secondary Wheeler vs JavaTC Les",
+            make_l_h * 1e3,
+            9.654,
+            "mH",
+            "different definition",
+        ),
+        _row(
+            "Make primary Wheeler vs JavaTC Ldc",
+            make_lp_h * 1e6,
+            25.638,
+            "uH",
+            "flat spiral, lead L excluded",
+        ),
+        _row(
+            "Make Neumann k vs JavaTC k",
+            make_k,
+            0.09,
+            "",
+            "JavaTC also has a disc topload",
+        ),
+        _row(
+            "Hackaday Wheeler vs JavaTC Ldc",
+            hack_l_h * 1e3,
+            3.912,
+            "mH",
+            "closest pair",
+        ),
+        _row(
+            "Hackaday Wheeler vs JavaTC Les",
+            hack_l_h * 1e3,
+            3.88,
+            "mH",
+            "different definition",
+        ),
+        _row(
+            "Hackaday Medhurst vs JavaTC Cdc",
+            hack_c_self * 1e12,
+            8.236,
+            "pF",
+            "not established as the same quantity",
+        ),
         _row(
             "Hackaday Medhurst plus isolated toroid vs JavaTC Ces",
             (hack_c_self + hack_c_top) * 1e12,
@@ -97,8 +138,20 @@ def test_published_javatc_comparison_is_recorded():
             "pF",
             "JavaTC topload is 9 in above the ground plane",
         ),
-        _row("Hackaday Fres vs JavaTC Fres", hack_f_hz / 1000.0, 1132.46, "kHz", "our C is Medhurst plus isolated toroid"),
-        _row("Hackaday skin depth vs JavaTC", hack_skin_m * 1e3, 2.73 * 0.0254, "mm", "copper model may differ"),
+        _row(
+            "Hackaday Fres vs JavaTC Fres",
+            hack_f_hz / 1000.0,
+            1132.46,
+            "kHz",
+            "our C is Medhurst plus isolated toroid",
+        ),
+        _row(
+            "Hackaday skin depth vs JavaTC",
+            hack_skin_m * 1e3,
+            2.73 * 0.0254,
+            "mm",
+            "copper model may differ",
+        ),
         _row(
             "Hackaday Rdc from ASTM AWG 32 and published length",
             hack_r_dc,
@@ -124,8 +177,10 @@ def test_published_javatc_comparison_is_recorded():
         "The Make secondary resonant frequency is not compared. That JavaTC file includes a disc topload as well as a toroid.",
         "The Hackaday primary is not compared. That JavaTC file uses a helical primary, and TeslaForge models a flat spiral.",
         "Medhurst versus JavaTC Cdc on the Hackaday coil is about -71 percent. That pair is not established as the same quantity. Capacitance is not verified by this check.",
-        "AWG 32 bare diameter used for resistance is the ASTM B258 nominal, "
-        f"{AWG32_M * 1e3:.4f} mm.",
+        (
+            "AWG 32 bare diameter used for resistance is the ASTM B258 nominal, "
+            f"{AWG32_M * 1e3:.4f} mm."
+        ),
         "",
         "| Comparison | TeslaForge | JavaTC | Error | Same quantity? |",
         "| --- | --- | --- | --- | --- |",

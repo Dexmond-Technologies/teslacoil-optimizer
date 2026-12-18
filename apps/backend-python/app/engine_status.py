@@ -32,7 +32,7 @@ def krittr_status() -> dict:
         "coil_neuroevolution": driver_built,
         "java_used": False,
         "language": "C++",
-        "source_repo": "/home/r/Documents/Dexmond Technologies/Krittr-cpp",
+        "source_repo": os.environ.get("KRITTR_CPP_REPO", "Krittr-cpp"),
         "source_commit": "d3183e08",
         "plant": "pointmass-v1",
         "score_rule": "goto-v1",
