@@ -1,7 +1,6 @@
 import math
 
 import numpy as np
-
 from teslaforge.core.physics import (
     calc_helical_inductance_wheeler,
     calc_mutual_inductance_neumann,

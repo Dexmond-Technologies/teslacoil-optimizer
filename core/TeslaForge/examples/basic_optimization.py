@@ -34,9 +34,7 @@ def main():
 
     # Pick a balanced trial from the pareto front
     best_trials = study.best_trials
-    best_trial = sorted(best_trials, key=lambda t: t.values[0] + t.values[1] / 1000.0)[
-        0
-    ]
+    best_trial = min(best_trials, key=lambda t: t.values[0] + t.values[1] / 1000.0)
     best_params = best_trial.params
 
     # 2. Local Fine Tuning (SciPy Gradient/Nelder-Mead)

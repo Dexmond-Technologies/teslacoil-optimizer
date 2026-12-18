@@ -25,7 +25,10 @@ optuna.logging.set_verbosity(optuna.logging.WARNING)
 
 class TeslaForgeOptimizer:
     def __init__(
-        self, target_power_w: float, primary_cap_f: float, target_fres_hz: float = None
+        self,
+        target_power_w: float,
+        primary_cap_f: float,
+        target_fres_hz: float | None = None,
     ):
         """
         :param target_power_w: Stored for callers. This search does not use power, spark length, or loss.
@@ -47,12 +50,12 @@ class TeslaForgeOptimizer:
         Used for Neumann mutual inductance calculations.
         """
         # Secondary turns (helical: constant radius, linearly increasing height)
-        sec_turns_int = int(math.ceil(secondary.turns))
+        sec_turns_int = math.ceil(secondary.turns)
         sec_r = np.full(sec_turns_int, secondary.radius_mm / 1000.0)
         sec_z = np.linspace(0.0, secondary.height_mm / 1000.0, sec_turns_int)
 
         # Primary turns (flat spiral: increasing radius, constant height offset)
-        pri_turns_int = int(math.ceil(primary.turns))
+        pri_turns_int = math.ceil(primary.turns)
         pri_r = np.linspace(
             primary.inner_radius_mm / 1000.0,
             primary.outer_radius_mm / 1000.0,

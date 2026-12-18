@@ -15,7 +15,6 @@ import math
 from pathlib import Path
 
 import numpy as np
-
 from teslaforge.core.physics import (
     calc_coupling_coefficient,
     calc_flat_spiral_inductance_wheeler,
@@ -178,8 +177,10 @@ def test_published_javatc_comparison_is_recorded():
         "The Make secondary resonant frequency is not compared. That JavaTC file includes a disc topload as well as a toroid.",
         "The Hackaday primary is not compared. That JavaTC file uses a helical primary, and TeslaForge models a flat spiral.",
         "Medhurst versus JavaTC Cdc on the Hackaday coil is about -71 percent. That pair is not established as the same quantity. Capacitance is not verified by this check.",
-        "AWG 32 bare diameter used for resistance is the ASTM B258 nominal, "
-        f"{AWG32_M * 1e3:.4f} mm.",
+        (
+            "AWG 32 bare diameter used for resistance is the ASTM B258 nominal, "
+            f"{AWG32_M * 1e3:.4f} mm."
+        ),
         "",
         "| Comparison | TeslaForge | JavaTC | Error | Same quantity? |",
         "| --- | --- | --- | --- | --- |",

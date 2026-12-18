@@ -307,7 +307,7 @@ def calc_ac_resistance(
     wire_radius_m: float,
     freq_hz: float,
     resistivity_ohm_m: float = 1.68e-8,
-    pitch_m: float = None,
+    pitch_m: float | None = None,
     layers: int = 1,
 ) -> float:
     """
