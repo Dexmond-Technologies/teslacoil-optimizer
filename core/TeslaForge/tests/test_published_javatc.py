@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 
 from teslaforge.core.physics import (
+    calc_coupling_coefficient,
     calc_flat_spiral_inductance_wheeler,
     calc_helical_inductance_wheeler,
     calc_medhurst_capacitance,
@@ -24,7 +25,6 @@ from teslaforge.core.physics import (
     calc_resonant_frequency,
     calc_skin_depth,
     calc_toroid_capacitance,
-    calc_coupling_coefficient,
 )
 
 INCH = 0.0254

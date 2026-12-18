@@ -1,10 +1,12 @@
 import math
+
 import numpy as np
+
 from teslaforge.core.physics import (
     calc_helical_inductance_wheeler,
+    calc_mutual_inductance_neumann,
     calc_resonant_frequency,
     calc_toroid_capacitance,
-    calc_mutual_inductance_neumann,
 )
 
 
@@ -44,7 +46,7 @@ def test_neumann_mutual_inductance():
 
 
 def test_skin_effect_and_ac_resistance():
-    from teslaforge.core.physics import calc_skin_depth, calc_ac_resistance
+    from teslaforge.core.physics import calc_ac_resistance, calc_skin_depth
 
     # 1. Skin depth at 100 kHz (should be approx 0.206 mm for copper)
     delta_100k = calc_skin_depth(100e3)
@@ -66,7 +68,7 @@ def test_skin_effect_and_ac_resistance():
 
 
 def test_secondary_coil_resistances():
-    from teslaforge.core.geometry import Wire, SecondaryCoil
+    from teslaforge.core.geometry import SecondaryCoil, Wire
 
     # Use a thicker wire so that the radius (1.0mm) is larger than 2 * skin_depth at 100 kHz (0.412mm)
     wire = Wire(diameter_mm=2.0, insulation_thickness_mm=0.05)
@@ -85,8 +87,8 @@ def test_secondary_coil_resistances():
 
 
 def test_dowell_proximity_effect():
-    from teslaforge.core.physics import calc_dowell_proximity_factor, calc_ac_resistance
-    from teslaforge.core.geometry import Wire, SecondaryCoil
+    from teslaforge.core.geometry import SecondaryCoil, Wire
+    from teslaforge.core.physics import calc_ac_resistance, calc_dowell_proximity_factor
 
     # 1. Verification of baseline boundary cases
     # Skin depth of infinity means no HF losses -> factor should be 1.0

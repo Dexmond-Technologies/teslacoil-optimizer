@@ -31,13 +31,13 @@ def test_optimizer_workflow():
     assert 1.0 <= tuned_turns <= 30.0
 
     # Verify that the tuned turns indeed achieve extremely close resonance mismatch
-    from teslaforge.core.geometry import Wire, SecondaryCoil, PrimaryCoil, Topload
+    from teslaforge.core.geometry import PrimaryCoil, SecondaryCoil, Topload, Wire
     from teslaforge.core.physics import (
+        calc_flat_spiral_inductance_wheeler,
         calc_helical_inductance_wheeler,
         calc_medhurst_capacitance,
-        calc_toroid_capacitance,
         calc_resonant_frequency,
-        calc_flat_spiral_inductance_wheeler,
+        calc_toroid_capacitance,
     )
 
     sec_wire = Wire(

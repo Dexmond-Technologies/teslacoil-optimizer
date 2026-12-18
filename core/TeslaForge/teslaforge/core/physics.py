@@ -4,8 +4,9 @@ Implements formulas from Wheeler, Medhurst, and Neumann's Mutual Inductance via 
 """
 
 import math
+
 import numpy as np
-from scipy.special import ellipk, ellipe
+from scipy.special import ellipe, ellipk
 
 MU_0 = 4.0 * math.pi * 1e-7  # Permeability of free space (H/m)
 EPSILON_0 = 8.8541878128e-12  # Permittivity of free space (F/m)
@@ -113,7 +114,7 @@ if HAS_NUMBA:
         sum_c = 0.5 * (c**2)
         factor = 1.0
 
-        for i in range(1, 10):
+        for _i in range(1, 10):
             a_next = 0.5 * (a + b)
             b_next = math.sqrt(a * b)
             c_next = 0.5 * (a - b)

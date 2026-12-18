@@ -3,18 +3,20 @@ Multi-objective optimization engine powered by Optuna and SciPy.
 Combines global Bayesian/Genetic optimization (NSGA-II) with fine-grained local gradient tuning.
 """
 
+import math
+
+import numpy as np
 import optuna
 from optuna.trial import Trial
-import numpy as np
-import math
 from scipy.optimize import minimize
-from ..core.geometry import PrimaryCoil, SecondaryCoil, Wire, Topload
+
+from ..core.geometry import PrimaryCoil, SecondaryCoil, Topload, Wire
 from ..core.physics import (
-    calc_helical_inductance_wheeler,
     calc_flat_spiral_inductance_wheeler,
+    calc_helical_inductance_wheeler,
     calc_medhurst_capacitance,
-    calc_toroid_capacitance,
     calc_resonant_frequency,
+    calc_toroid_capacitance,
 )
 
 # Disable default Optuna logs for clean CLI output
