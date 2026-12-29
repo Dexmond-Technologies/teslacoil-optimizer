@@ -12,10 +12,10 @@ jobs:
     
     steps:
     - name: 📥 Checkout Repository
-      uses: actions/checkout@v4
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
     - name: 🐍 Set up Python 3.12
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
       with:
         python-version: "3.12"
         cache: 'pip'
@@ -33,3 +33,26 @@ jobs:
     - name: 🧪 Run Physics Unit Tests
       run: |
         pytest core/TeslaForge/tests/
+
+  backend-security:
+    runs-on: ubuntu-latest
+    steps:
+    - name: 📥 Checkout Repository
+      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+    - name: 🐍 Set up Python 3.12
+      uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      with:
+        python-version: "3.12"
+
+    - name: 🔒 Verify Backend CORS Hardening
+      run: |
+        python - <<'PY'
+        import ast, pathlib
+        src = pathlib.Path("apps/backend-python/app/main.py").read_text(encoding="utf-8")
+        ast.parse(src)
+        assert 'allow_origins=["*"]' not in src, "wildcard CORS forbidden"
+        assert "allow_credentials=True" not in src, "credentialed wildcard CORS forbidden"
+        assert 'o.strip() != "*"' in src, "wildcard env override must be filtered"
+        print("CORS hardening check passed (AST valid, no wildcard/credentials)")
+        PY

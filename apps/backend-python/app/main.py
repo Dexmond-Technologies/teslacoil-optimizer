@@ -18,12 +18,25 @@ from app.models import EvaluationInput
 
 app = FastAPI(title="Tesla Coil Optimizer")
 
+_default_origins = [
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://127.0.0.1:4173",
+    "http://localhost:4173",
+]
+_env_origins = [
+    o.strip()
+    for o in os.getenv("TESLAFORGE_ALLOWED_ORIGINS", "").split(",")
+    if o.strip() and o.strip() != "*"
+]
+ALLOWED_ORIGINS = _env_origins if _env_origins else _default_origins
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 SEARCH_TRIALS = 60
